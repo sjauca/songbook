@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.21)
+project(iconrender LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(Qt6 REQUIRED COMPONENTS Gui Svg)
+add_executable(iconrender main.cpp)
+target_link_libraries(iconrender PRIVATE Qt6::Gui Qt6::Svg)
