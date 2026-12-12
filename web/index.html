@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Songbook</title>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Set before the page draws, so it doesn't flash the wrong colours. Until a theme is
+    // chosen, it follows the device: Pastel when it's in light mode, Forest in dark mode.
+    document.documentElement.dataset.theme = localStorage.getItem('theme')
+      || (matchMedia('(prefers-color-scheme: dark)').matches ? 'forest' : 'pastel');
+  </script>
+</head>
+<body>
+  <main id="list-page">
+    <header class="list-header">
+      <h1 class="app-title">Songbook</h1>
+      <span class="palette list-palette">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.7-1.7H16.5A4.5 4.5 0 0 0 21 10.7C21 6.4 17 3 12 3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7.5" cy="11" r="1.3" fill="currentColor"/><circle cx="10" cy="7" r="1.3" fill="currentColor"/><circle cx="14.5" cy="7" r="1.3" fill="currentColor"/><circle cx="17" cy="10.5" r="1.3" fill="currentColor"/></svg>
+        <!-- Invisible, over the icon: tapping the palette opens the phone's own theme list -->
+        <select class="theme-select" aria-label="Theme"></select>
+      </span>
+    </header>
+    <div class="search">
+      <input id="search" type="search" placeholder="Search titles and lyrics" autocomplete="off" autocorrect="off" spellcheck="false">
+    </div>
+    <div class="list-bar">
+      <button id="filters-toggle" class="pill" aria-expanded="false">
+        <span id="filters-text">Filters</span>
+        <svg id="filters-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><polyline points="6 9 12 15 18 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <!-- Next to Filters rather than inside the panel, so filters clear in one tap with it closed -->
+      <button id="filters-clear" class="pill" hidden>Clear</button>
+      <span class="spacer"></span>
+      <span id="count" class="count"></span>
+    </div>
+    <div id="filters" class="filters" hidden>
+      <div class="filter-group">
+        <div class="filter-title">Type</div>
+        <div id="type-chips" class="chips"></div>
+      </div>
+      <div class="filter-group">
+        <div class="filter-title">Author</div>
+        <div id="author-chips" class="chips"></div>
+      </div>
+    </div>
+    <ul id="songs" class="songs"></ul>
+    <div id="no-match" class="no-match" hidden>
+      <p>No songs match</p>
+      <button id="clear-all" class="pill">Clear search and filters</button>
+    </div>
+    <p id="status" class="status"></p>
+    <p id="local-library" class="status" hidden>
+      <label class="pill">Choose songs.cho<input id="library-file" type="file" accept=".cho,.txt,text/plain" hidden></label>
+    </p>
+  </main>
+
+  <main id="song-page" hidden>
+    <header class="topbar">
+      <button id="back" class="back-button">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><polyline points="15 5 8 12 15 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Songs
+      </button>
+      <span class="spacer"></span>
+      <button id="smaller" class="icon-button text-size" aria-label="Smaller text">A&minus;</button>
+      <button id="larger" class="icon-button text-size" aria-label="Larger text">A+</button>
+      <span class="palette">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.7-1.7H16.5A4.5 4.5 0 0 0 21 10.7C21 6.4 17 3 12 3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7.5" cy="11" r="1.3" fill="currentColor"/><circle cx="10" cy="7" r="1.3" fill="currentColor"/><circle cx="14.5" cy="7" r="1.3" fill="currentColor"/><circle cx="17" cy="10.5" r="1.3" fill="currentColor"/></svg>
+        <!-- Invisible, over the icon: tapping the palette opens the phone's own theme list -->
+        <select class="theme-select" aria-label="Theme"></select>
+      </span>
+    </header>
+    <article class="song">
+      <h2 id="song-title" class="song-title"></h2>
+      <p id="song-details" class="song-details"></p>
+      <p id="song-capo" class="song-details"></p>
+      <div id="sheet" class="sheet"></div>
+    </article>
+
+    <div id="controls" class="controls" hidden>
+      <div class="control-row">
+        <span class="control-label">Transpose</span>
+        <button id="down" class="round" aria-label="Transpose down">&minus;</button>
+        <span id="transpose-label" class="transpose-label"></span>
+        <button id="up" class="round" aria-label="Transpose up">+</button>
+        <button id="reset" class="pill small" aria-label="Reset transpose">
+          <span class="reset-word">Reset</span>
+          <svg class="reset-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="control-row">
+        <select id="capo" aria-label="Capo"></select>
+        <button id="hide-chords" class="pill"></button>
+        <span class="spacer"></span>
+        <button id="close-controls" class="icon-button" aria-label="Close song controls">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><polyline points="6 9 12 15 18 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <button id="toggle-controls" class="fab" aria-label="Song controls">
+      <!-- The app's gear (app/qml/Icon.qml) -->
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M19.45 9.69 L22.35 10.22 L22.35 13.78 L19.45 14.31 L18.90 15.64 L20.57 18.06 L18.06 20.57 L15.64 18.90 L14.31 19.45 L13.78 22.35 L10.22 22.35 L9.69 19.45 L8.36 18.90 L5.94 20.57 L3.43 18.06 L5.10 15.64 L4.55 14.31 L1.65 13.78 L1.65 10.22 L4.55 9.69 L5.10 8.36 L3.43 5.94 L5.94 3.43 L8.36 5.10 L9.69 4.55 L10.22 1.65 L13.78 1.65 L14.31 4.55 L15.64 5.10 L18.06 3.43 L20.57 5.94 L18.90 8.36 Z M15.40 12 A3.4 3.4 0 1 0 8.60 12 A3.4 3.4 0 1 0 15.40 12 Z" fill="currentColor" fill-rule="evenodd"/></svg>
+    </button>
+  </main>
+
+  <script src="core.js"></script>
+  <script src="page.js"></script>
+</body>
+</html>
