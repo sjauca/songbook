@@ -1,4 +1,6 @@
+#include "chordshape.h"
 #include "chordsheet.h"
+#include "guitar.h"
 #include "songjson.h"
 #include "songsearch.h"
 #include "ukulele.h"
@@ -23,20 +25,30 @@ private slots:
     void layoutKeepsInteriorBlankLines();
     void chordsUsedIsUniqueAndTransposed();
     void progressionLine();
-    void diagramFileName();
+    void expandProgressionRows();
     void parseSongsValidatesEntries();
     void parseSongsRejectsBadDocuments();
     void parseSongsReadsAuthorAndType();
     void parseSongsReadsProgression();
     void parseSongsReadsShapes();
-    void shapeTable();
     void foldIgnoresCaseAccentsAndApostrophes();
     void plainLyricsStripsChordsAndBraces();
     void matchingLineFindsPlainLine();
+    void guitarShapesMatchTheirChords();
     void ukuleleShapesMatchTheirChords();
+    void chordNamesParse();
+    void shapeLookup();
+    void songShapesComeFirst();
+    void diagramWindow();
+    void songChordsHaveDiagrams();
     void simplifiedChord_data();
     void simplifiedChord();
     void bundledSongsAreValid();
+    void chordProReadsSongs();
+    void chordProSectionsAndGrids();
+    void chordProRejectsWebPages();
+    void gridLine();
+    void annotationsAndChordRuns();
 };
 
 void TestSongbookCore::transposeChord_data()
@@ -55,6 +67,14 @@ void TestSongbookCore::transposeChord_data()
     QTest::newRow("suffix kept") << "Cmaj7" << 2 << "Dmaj7";
     QTest::newRow("slash bass") << "D/F#" << -2 << "C/E";
     QTest::newRow("slash with suffix") << "Dadd11/F#" << 2 << "Eadd11/G#";
+    QTest::newRow("common flat names") << "G" << 3 << "Bb";
+    QTest::newRow("flat minor") << "Am" << -2 << "Gm";
+    QTest::newRow("flat names everywhere") << "E" << -1 << "Eb";
+    QTest::newRow("sharp names kept") << "C" << 6 << "F#";
+    QTest::newRow("bass spelled as a chord tone") << "A/C#" << 2 << "B/D#";
+    QTest::newRow("bass flat when that's the chord tone") << "G/B" << 3 << "Bb/D";
+    QTest::newRow("bass third of a flat root") << "C/E" << 3 << "Eb/G";
+    QTest::newRow("bass fifth") << "D/A" << 1 << "Eb/Bb";
     QTest::newRow("not a chord") << "N.C." << 3 << "N.C.";
     QTest::newRow("capo 2 played at capo 0") << "G" << 2 << "A";
 }
@@ -72,6 +92,8 @@ void TestSongbookCore::transposeChordGroup()
     QCOMPARE(ChordSheet::transposeChordGroup(QStringLiteral("G | D"), 2), QStringLiteral("A | E"));
     QCOMPARE(ChordSheet::transposeChordGroup(QStringLiteral("G|D"), 0), QStringLiteral("G | D"));
     QCOMPARE(ChordSheet::transposeChordGroup(QStringLiteral(" | "), 2), QStringLiteral("/"));
+    QCOMPARE(ChordSheet::transposeChordGroup(QStringLiteral("D | D G"), 2), QStringLiteral("E | E A"));
+    QCOMPARE(ChordSheet::chordsUsed(QStringLiteral("s[D | D G]oar"), 0), QStringList({"D", "G"}));
 }
 
 void TestSongbookCore::layoutSplitsWordsAndChords()
@@ -136,6 +158,14 @@ void TestSongbookCore::chordsUsedIsUniqueAndTransposed()
     QCOMPARE(chords, QStringList({"A", "E/G#", "F#m", "D"}));
 }
 
+void TestSongbookCore::expandProgressionRows()
+{
+    QCOMPARE(ChordSheet::expandProgressionRows(QStringLiteral("/ G Em - C /\nI beg Thee\n\nC G /\nfor every")),
+             QStringLiteral("[ | ] [G] [Em] [-] [C] [ | ]\nI beg Thee\n\n[ | ] [C] [G] [ | ]\nfor every"));
+    QCOMPARE(ChordSheet::expandProgressionRows(QStringLiteral("A\nEm C\n/ and so / on /\n/ /")),
+             QStringLiteral("A\nEm C\n/ and so / on /\n/ /"));
+}
+
 void TestSongbookCore::progressionLine()
 {
     QCOMPARE(ChordSheet::progressionLine(QStringLiteral("C Am / G C/G")),
@@ -161,12 +191,6 @@ void TestSongbookCore::progressionLine()
     const QString labelled = ChordSheet::progressionLine(QStringLiteral("Verse\nA - D A / E F#m D A //\nBridge\nBm7"));
     QCOMPARE(labelled, QStringLiteral("Verse\n[ | ] [A] [-] [D] [A] [ | ] [E] [F#m] [D] [A] [//]\nBridge\n[ | ] [Bm7] [ | ]"));
     QCOMPARE(ChordSheet::chordsUsed(labelled, 0), QStringList({"A", "D", "E", "F#m", "Bm7"}));
-}
-
-void TestSongbookCore::diagramFileName()
-{
-    QCOMPARE(ChordSheet::diagramFileName(QStringLiteral("D/F#")), QStringLiteral("D-F#.png"));
-    QCOMPARE(ChordSheet::diagramFileName(QStringLiteral("Am")), QStringLiteral("Am.png"));
 }
 
 void TestSongbookCore::parseSongsValidatesEntries()
@@ -237,7 +261,7 @@ void TestSongbookCore::parseSongsReadsProgression()
 {
     const QByteArray json = R"([
         {"title": "With", "progression": "  C  Am / G C \n\n  G   D "},
-        {"title": "Without"},
+        {"title": "Without", "song": "/ G D /\nla"},
         {"title": "Bad progression", "progression": ["C"]}
     ])";
 
@@ -246,6 +270,7 @@ void TestSongbookCore::parseSongsReadsProgression()
     QCOMPARE(result.skipped, 1);
     QCOMPARE(result.songs[0].progression, QStringLiteral("C Am / G C\n\nG D"));
     QVERIFY(result.songs[1].progression.isEmpty());
+    QCOMPARE(result.songs[1].lyrics, QStringLiteral("[ | ] [G] [D] [ | ]\nla"));
 }
 
 void TestSongbookCore::parseSongsReadsShapes()
@@ -262,21 +287,6 @@ void TestSongbookCore::parseSongsReadsShapes()
     QCOMPARE(result.skipped, 3);
     const QList<QPair<QString, QString>> expected = {{"Cmaj7", "x 3 2 0 0 0"}, {"Fmaj7sus2", "x x 3 0 1 0/3"}};
     QCOMPARE(result.songs[0].shapes, expected);
-}
-
-void TestSongbookCore::shapeTable()
-{
-    // In playing order; high e at the top; each column centred under its chord name
-    const QString table = ChordSheet::shapeTable({{"Fsus2", "1 3 3 0 1 1"}, {"Cmaj7", "x 3 2 0 0 0"}},
-                                                 {"C", "Cmaj7", "Fsus2"});
-    QCOMPARE(table, QStringLiteral("    Cmaj7   Fsus2\n"
-                                   "e     0       1\n"
-                                   "B     0       1\n"
-                                   "G     0       0\n"
-                                   "D     2       3\n"
-                                   "A     3       3\n"
-                                   "E     x       1"));
-    QVERIFY(ChordSheet::shapeTable({}, {}).isEmpty());
 }
 
 void TestSongbookCore::foldIgnoresCaseAccentsAndApostrophes()
@@ -299,54 +309,223 @@ void TestSongbookCore::matchingLineFindsPlainLine()
     QVERIFY(SongSearch::matchingLine(lyrics, QStringLiteral("   ")).isEmpty());
 }
 
-// Every chord with a bundled guitar diagram should have a ukulele shape (G6/4 is the known
-// exception), and each shape's strings should sound exactly the chord's notes, optionally
-// leaving out the fifth, as four-string voicings often do.
+namespace {
+
+const QList<int> kGuitarTuning = {4, 9, 2, 7, 11, 4}; // E A D G B E
+const QList<int> kUkuleleTuning = {7, 0, 4, 9};        // G C E A
+
+// The notes in each chord quality the shape tables use, as semitones above the root
+const QHash<QString, QList<int>> &qualityIntervals()
+{
+    static const QHash<QString, QList<int>> intervals = {
+        {"", {0, 4, 7}}, {"m", {0, 3, 7}}, {"7", {0, 4, 7, 10}}, {"m7", {0, 3, 7, 10}},
+        {"maj7", {0, 4, 7, 11}}, {"6", {0, 4, 7, 9}}, {"sus2", {0, 2, 7}}, {"sus4", {0, 5, 7}},
+        {"7sus4", {0, 5, 7, 10}}, {"add9", {0, 4, 7, 2}}, {"add11", {0, 4, 7, 5}},
+        {"dim", {0, 3, 6}}, {"m7b5", {0, 3, 6, 10}},
+    };
+    return intervals;
+}
+
+// What's wrong with a shape for a chord, or an empty string. It must sound exactly the chord's
+// notes, except that the fifth may be left out and a slash chord's bass note is allowed. With
+// bassFirst (guitar), the lowest string played must be the bass note: the slash note, or else
+// the root. The fingering must be playable: fingers 1–4 on fretted strings only, within five
+// frets.
+QString shapeProblem(const ChordShape &shape, const ChordShapes::ChordName &name, const QList<int> &tuning, bool bassFirst)
+{
+    if (shape.frets.size() != tuning.size())
+        return QStringLiteral("wrong number of strings");
+    if (!shape.fingers.isEmpty() && shape.fingers.size() != tuning.size())
+        return QStringLiteral("wrong number of fingers");
+    if (!qualityIntervals().contains(name.quality))
+        return QStringLiteral("unknown quality ") + name.quality;
+
+    QSet<int> wanted;
+    for (int interval : qualityIntervals()[name.quality])
+        wanted.insert((name.root + interval) % 12);
+    QSet<int> sounded;
+    int lowest = -1;
+    int low = 99, high = 0;
+    for (int i = 0; i < tuning.size(); ++i) {
+        const int fret = shape.frets[i];
+        if (fret < 0)
+            continue;
+        const int pitch = (tuning[i] + fret) % 12;
+        sounded.insert(pitch);
+        if (lowest < 0)
+            lowest = pitch;
+        if (fret > 0) {
+            low = std::min(low, fret);
+            high = std::max(high, fret);
+            if (!shape.fingers.isEmpty() && (shape.fingers[i] < 1 || shape.fingers[i] > 4))
+                return QStringLiteral("fretted string without a finger");
+        } else if (!shape.fingers.isEmpty() && shape.fingers[i] != 0) {
+            return QStringLiteral("finger on an open or muted string");
+        }
+    }
+    if (high > 0 && high - low > 4)
+        return QStringLiteral("stretch wider than five frets");
+
+    QSet<int> missing = wanted - sounded;
+    missing.remove((name.root + 7) % 12);
+    if (!missing.isEmpty())
+        return QStringLiteral("missing a note");
+    QSet<int> extra = sounded - wanted;
+    if (name.bass >= 0)
+        extra.remove(name.bass);
+    if (!extra.isEmpty())
+        return QStringLiteral("has a note outside the chord");
+    if (bassFirst && lowest != (name.bass >= 0 ? name.bass : name.root))
+        return QStringLiteral("lowest note isn't the bass");
+    return {};
+}
+
+// Checks every table entry (except those in skip, whose quality isn't a plain chord) and every
+// template at every root
+void checkLibrary(const ChordShapes::Library &library, const QList<int> &tuning, bool bassFirst, const QStringList &skip)
+{
+    for (const QString &chord : library.tableChords()) {
+        if (skip.contains(chord))
+            continue;
+        const auto name = ChordShapes::parse(chord);
+        QVERIFY2(name, qPrintable(chord));
+        const auto shape = library.shape(chord);
+        QVERIFY2(shape, qPrintable(chord));
+        const QString problem = shapeProblem(*shape, *name, tuning, bassFirst);
+        QVERIFY2(problem.isEmpty(), qPrintable(chord + ": " + problem));
+    }
+    for (const ChordShapes::Template &shape : library.templates()) {
+        QVERIFY(shape.offsets.contains(0));
+        for (int fret = 0; fret <= 12; ++fret) {
+            const ChordShapes::ChordName name{(shape.rootAtZero + fret) % 12, shape.quality, -1};
+            const QString problem = shapeProblem(ChordShapes::place(shape, fret), name, tuning, bassFirst);
+            QVERIFY2(problem.isEmpty(), qPrintable(QStringLiteral("template %1 (root %2) at fret %3: %4")
+                                                     .arg(shape.quality).arg(shape.rootAtZero).arg(fret).arg(problem)));
+        }
+    }
+}
+
+}
+
+// G6/4 is kept as the bundled image drew it: a voicing with five different notes, not a plain
+// chord
+void TestSongbookCore::guitarShapesMatchTheirChords()
+{
+    checkLibrary(Guitar::library(), kGuitarTuning, true, {QStringLiteral("G6/4")});
+}
+
+// A ukulele's G string is tuned high, so the lowest string isn't the bass and isn't checked.
+// The chords that had bundled guitar images must all have a ukulele shape (G6/4 has none: its
+// voicing doesn't reduce to four strings distinguishable from Cmaj7).
 void TestSongbookCore::ukuleleShapesMatchTheirChords()
 {
-    static const QStringList noteNames = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    static const QHash<QString, QList<int>> qualities = {
-        {"", {0, 4, 7}}, {"m", {0, 3, 7}}, {"7", {0, 4, 7, 10}}, {"m7", {0, 3, 7, 10}},
-        {"maj7", {0, 4, 7, 11}}, {"sus2", {0, 2, 7}}, {"add11", {0, 4, 7, 5}},
+    checkLibrary(Ukulele::library(), kUkuleleTuning, false, {});
+    static const QStringList formerImages = {
+        "A", "A7", "Am", "Am7", "Asus2", "B", "B7", "Bm", "C", "C/G", "C#m", "Cmaj7", "D", "D/F#",
+        "D/G", "Dadd11/F#", "Dm", "Dm7", "E", "Em", "Em/G", "Em7", "F", "Fmaj7", "G", "G7",
     };
-    static const QList<int> tuning = {7, 0, 4, 9}; // G C E A
+    for (const QString &chord : formerImages)
+        QVERIFY2(Ukulele::shape(chord), qPrintable(chord));
+}
 
-    const QStringList files = QDir(QStringLiteral(SONGBOOK_SOURCE_DIR "/resources/chords")).entryList({"*.png"});
-    QVERIFY(!files.isEmpty());
-    for (QString chord : files) {
-        chord.chop(4);
-        chord.replace(u'-', u'/');
-        if (chord == QStringLiteral("G6/4"))
-            continue;
+void TestSongbookCore::chordNamesParse()
+{
+    const auto check = [](const QString &chord, int root, const QString &quality, int bass) {
+        const auto name = ChordShapes::parse(chord);
+        QVERIFY2(name, qPrintable(chord));
+        QCOMPARE(name->root, root);
+        QCOMPARE(name->quality, quality);
+        QCOMPARE(name->bass, bass);
+    };
+    check("Bbm7/F", 10, "m7", 5);
+    check("A#m", 10, "m", -1);
+    check("Cmin7", 0, "m7", -1);
+    check("CM7", 0, "maj7", -1);
+    check("Cmaj", 0, "", -1);
+    check("Dsus", 2, "sus4", -1);
+    check("G(2nd time)", 7, "", -1);
+    check("C(add9)", 0, "add9", -1);
+    check("G6/4", 7, "6/4", -1);
+    check("C/C", 0, "", -1);
+    QVERIFY(!ChordShapes::parse("N.C."));
+    QVERIFY(!ChordShapes::parse(""));
+}
 
-        const auto shape = Ukulele::shape(chord);
-        QVERIFY2(shape, qPrintable(chord));
-        QCOMPARE(shape->frets.size(), 4);
-        QCOMPARE(shape->fingers.size(), 4);
+void TestSongbookCore::shapeLookup()
+{
+    // Sharps and flats find the same shape
+    QCOMPARE(Guitar::shape("A#m")->frets, Guitar::shape("Bbm")->frets);
+    QCOMPARE(Ukulele::shape("Gb7")->frets, Ukulele::shape("F#7")->frets);
+    // A slash chord with its own entry uses it; otherwise the chord before the slash
+    QCOMPARE(Guitar::shape("D/F#")->frets, QList<int>({2, -1, 0, 2, 3, 2}));
+    QCOMPARE(Guitar::shape("E/G#")->frets, Guitar::shape("E")->frets);
+    QCOMPARE(Ukulele::shape("Bb/D")->frets, Ukulele::shape("Bb")->frets);
+    // Open chords from the table, others from the lowest template
+    QCOMPARE(Guitar::shape("C")->frets, QList<int>({-1, 3, 2, 0, 1, 0}));
+    QCOMPARE(Guitar::shape("Bb")->frets, QList<int>({-1, 1, 3, 3, 3, 1}));
+    QCOMPARE(Guitar::shape("F#m")->frets, QList<int>({2, 4, 4, 2, 2, 2}));
+    QCOMPARE(Guitar::shape("C#m")->frets, QList<int>({-1, 4, 6, 6, 5, 4}));
+    QCOMPARE(Ukulele::shape("Bb")->frets, QList<int>({3, 2, 1, 1}));
+    QVERIFY(!Guitar::shape("Fmaj7sus2"));
+    QVERIFY(!Guitar::shape("N.C."));
+}
 
-        QString name = chord == QStringLiteral("EmG") ? QStringLiteral("Em") : chord.section(u'/', 0, 0);
-        const int rootLength = name.size() > 1 && name[1] == u'#' ? 2 : 1;
-        const int root = noteNames.indexOf(name.left(rootLength));
-        QVERIFY2(root >= 0 && qualities.contains(name.mid(rootLength)), qPrintable(chord));
+void TestSongbookCore::songShapesComeFirst()
+{
+    const QList<QPair<QString, QString>> shapes = {{"Cmaj7", "x 3 2 0 0 0/3"}, {"Fsus2", "1 3 3 0 1 1"}};
+    const auto cmaj7 = Guitar::shape("Cmaj7", shapes);
+    QCOMPARE(cmaj7->frets, QList<int>({-1, 3, 2, 0, 0, 0}));
+    QVERIFY(cmaj7->fingers.isEmpty());
+    QCOMPARE(Guitar::shape("Fsus2", shapes)->frets, QList<int>({1, 3, 3, 0, 1, 1}));
+    // Not in the song's shapes: the usual lookup
+    QCOMPARE(Guitar::shape("C", shapes)->frets, Guitar::shape("C")->frets);
+    // A song shape that can't be read is skipped
+    QCOMPARE(Guitar::shape("Am", {{"Am", "x 0 2 2 1"}})->frets, Guitar::shape("Am")->frets);
+    QVERIFY(!ChordShapes::parseFrets("x 0 2 2 1 q", 6));
+}
 
-        QSet<int> wanted;
-        for (int interval : qualities[name.mid(rootLength)])
-            wanted.insert((root + interval) % 12);
-        QSet<int> sounded;
-        for (int i = 0; i < 4; ++i)
-            sounded.insert((tuning[i] + shape->frets[i]) % 12);
+void TestSongbookCore::diagramWindow()
+{
+    const auto window = [](const QString &chord) { return ChordShapes::window(*Guitar::shape(chord)); };
+    QCOMPARE(window("C").baseFret, 1);
+    QCOMPARE(window("C").fretCount, 4);
+    QCOMPARE(window("F#m").baseFret, 1); // fret 2 to 4 still fits from the nut
+    QCOMPARE(window("C#m").baseFret, 4);
+    QCOMPARE(window("C#m").fretCount, 4);
+    QCOMPARE(window("Badd9").baseFret, 2); // x 2 4 6 4 2 needs five frets
+    QCOMPARE(window("Badd9").fretCount, 5);
+}
 
-        QSet<int> missing = wanted - sounded;
-        missing.remove((root + 7) % 12);
-        QVERIFY2(missing.isEmpty(), qPrintable(chord + " is missing a note"));
-        // A slash chord's bass may also be sounded, e.g. the G in D/G
-        QSet<int> extra = sounded - wanted;
-        if (chord.contains(u'/'))
-            extra.remove(noteNames.indexOf(chord.section(u'/', 1)));
-        QVERIFY2(extra.isEmpty(), qPrintable(chord + " has a note outside the chord"));
+// Every chord in the bundled songs, at every transposition, has a diagram for both
+// instruments, apart from known gaps: unusual chords that only the song's own shapes cover,
+// at the written key
+void TestSongbookCore::songChordsHaveDiagrams()
+{
+    QFile file(QStringLiteral(SONGBOOK_SOURCE_DIR "/resources/data/songs.cho"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const SongParseResult result = parseSongs(file.readAll());
+    QVERIFY(!result.songs.isEmpty());
+
+    static const QStringList acceptedGaps = {"mb6b9", "maj7sus2"};
+    QSet<QString> missing;
+    for (const Song &song : result.songs) {
+        const QString source = ChordSheet::progressionLine(song.progression) + u'\n' + song.lyrics;
+        for (int semitones = -11; semitones <= 11; ++semitones) {
+            const auto songShapes = semitones == 0 ? song.shapes : QList<QPair<QString, QString>>();
+            for (const QString &chord : ChordSheet::chordsUsed(source, semitones)) {
+                const auto name = ChordShapes::parse(chord);
+                if (name && acceptedGaps.contains(name->quality))
+                    continue;
+                if (!Guitar::shape(chord, songShapes))
+                    missing.insert(QStringLiteral("guitar ") + chord);
+                if (!Ukulele::shape(chord))
+                    missing.insert(QStringLiteral("ukulele ") + chord);
+            }
+        }
     }
-
-    QVERIFY(!Ukulele::shape(QStringLiteral("Bb")));
+    QStringList list(missing.cbegin(), missing.cend());
+    list.sort();
+    QVERIFY2(list.isEmpty(), qPrintable(list.join(", ")));
 }
 
 void TestSongbookCore::simplifiedChord_data()
@@ -382,11 +561,115 @@ void TestSongbookCore::simplifiedChord()
 
 void TestSongbookCore::bundledSongsAreValid()
 {
-    QFile file(QStringLiteral(SONGBOOK_SOURCE_DIR "/resources/data/songs.json"));
+    QFile file(QStringLiteral(SONGBOOK_SOURCE_DIR "/resources/data/songs.cho"));
     QVERIFY(file.open(QIODevice::ReadOnly));
     const SongParseResult result = parseSongs(file.readAll());
     QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
     QCOMPARE(result.skipped, 0);
+}
+
+void TestSongbookCore::chordProReadsSongs()
+{
+    const QByteArray text = R"(# A comment line
+{title: First}
+{artist: The Báb}
+{meta: type Prayer}
+{meta: origin Haifa}
+{capo: 3}
+{meta: strumming D-DU}
+{key: G}
+{define: Cmaj7 base-fret 1 frets x 3 2 0 0 0}
+{define: Bm base-fret 2 frets x 1 3 3 2 1}
+
+[G]Hello [C]there
+
+{new_song}
+{t: Second}
+{lyricist: ‘Abdu’l-Bahá}
+{artist: Someone else}
+Words
+
+{new_song}
+No title here
+
+{new_song}
+{title: Third}
+{title: Fourth}
+More words
+)";
+
+    const SongParseResult result = parseSongs(text);
+    QVERIFY(result.error.isEmpty());
+    QCOMPARE(result.skipped, 1);
+    QCOMPARE(result.songs.size(), 3);
+    const Song &first = result.songs[0];
+    QCOMPARE(first.title, QStringLiteral("First"));
+    QCOMPARE(first.author, QStringLiteral("The Báb"));
+    QCOMPARE(first.type, QStringLiteral("Prayer"));
+    QCOMPARE(first.origin, QStringLiteral("Haifa"));
+    QCOMPARE(first.capo, 3);
+    QCOMPARE(first.strummingPattern, QStringLiteral("D-DU"));
+    QCOMPARE(first.lyrics, QStringLiteral("[G]Hello [C]there"));
+    QCOMPARE(first.shapes.size(), 2);
+    QCOMPARE(first.shapes[1], qMakePair(QStringLiteral("Bm"), QStringLiteral("x 2 4 4 3 2")));
+    QCOMPARE(result.songs[1].author, QStringLiteral("‘Abdu’l-Bahá"));
+    QCOMPARE(result.songs[1].lyrics, QStringLiteral("Words"));
+    QCOMPARE(result.songs[2].title, QStringLiteral("Fourth"));
+}
+
+void TestSongbookCore::chordProSectionsAndGrids()
+{
+    const QByteArray text = R"({title: Sections}
+{comment: A note}
+{start_of_grid label="Intro"}
+| C . Am . | G . C . ||
+{end_of_grid}
+
+{start_of_verse label="x2"}
+[Em][*|][C]Line one
+Line two
+{end_of_verse}
+{start_of_chorus}
+Chorus line
+{end_of_chorus}
+{start_of_verse: Verse 2}
+Plain {braces}
+{end_of_verse}
+{chorus}
+)";
+
+    const SongParseResult result = parseSongs(text);
+    QCOMPARE(result.songs.size(), 1);
+    QCOMPARE(result.songs[0].lyrics, QStringLiteral(
+        "A note\n[*Intro]\n[ | ] [C] [-] [Am] [-] [ | ] [G] [-] [C] [-] [//]\n\n"
+        "{[Em | C]Line one\nLine two}x2\n{Chorus line}Chorus\nVerse 2\nPlain (braces)\n{Chorus line}Chorus"));
+}
+
+void TestSongbookCore::chordProRejectsWebPages()
+{
+    const SongParseResult result = parseSongs("<!DOCTYPE html><html><body>Sign in</body></html>");
+    QVERIFY(result.songs.isEmpty());
+    QVERIFY(result.error.contains(QStringLiteral("web page")));
+}
+
+void TestSongbookCore::gridLine()
+{
+    QCOMPARE(ChordSheet::gridLine(QStringLiteral("| G . . . | C . G . |")),
+             QStringLiteral("[ | ] [G] [-] [-] [-] [ | ] [C] [-] [G] [-] [ | ]"));
+    QCOMPARE(ChordSheet::gridLine(QStringLiteral("Verse |: A~E . | D . :| x2")),
+             QStringLiteral("[*Verse]\n[//] [A] [E] [-] [ | ] [D] [-] [//]\nx2"));
+    QCOMPARE(ChordSheet::gridLine(QStringLiteral("   ")), QString());
+}
+
+void TestSongbookCore::annotationsAndChordRuns()
+{
+    QCOMPARE(ChordSheet::transposeChordGroup(QStringLiteral("*Coda"), 2), QStringLiteral("Coda"));
+    QCOMPARE(ChordSheet::transposeChordGroup(QStringLiteral("A B"), 2), QStringLiteral("B C#"));
+    QCOMPARE(ChordSheet::chordsUsed(QStringLiteral("[*Verse A] [G]x"), 0), QStringList({"G"}));
+    const QVariantList blocks = ChordSheet::layout(QStringLiteral("[*Intro] [C]\n[G]words"), 0);
+    const QVariantList lines = blocks[0].toMap().value("lines").toList();
+    QVERIFY(lines[0].toMap().value("chordOnly").toBool());
+    QVERIFY(!lines[1].toMap().value("chordOnly").toBool());
 }
 
 QTEST_APPLESS_MAIN(TestSongbookCore)

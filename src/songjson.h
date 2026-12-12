@@ -13,4 +13,5 @@ struct SongParseResult
     QString error;
 };
 
+// Reads a song library: ChordPro (see chordpro.h), or the older JSON array of songs
 SongParseResult parseSongs(const QByteArray &json);

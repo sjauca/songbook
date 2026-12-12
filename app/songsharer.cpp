@@ -1,15 +1,15 @@
 #include "songsharer.h"
 
 #include "chordsheet.h"
+#include "guitar.h"
+#include "songlibrary.h"
 #include "ukulele.h"
 
 #include <algorithm>
 
 #include <QDesktopServices>
 #include <QDir>
-#include <QFontDatabase>
 #include <QFontMetricsF>
-#include <QImage>
 #include <QLocale>
 #include <QMap>
 #include <QPageSize>
@@ -34,7 +34,7 @@ constexpr qreal kTitleSize = 22;
 constexpr qreal kDetailSize = 11;
 constexpr qreal kLyricSize = 12;
 constexpr qreal kBoxPadding = 8;
-// Size of the bundled guitar diagram images, also used as the drawing grid for ukulele ones
+// The drawing grid for chord diagrams, the same as ChordDiagram.qml's
 constexpr qreal kDiagramWidth = 200;
 constexpr qreal kDiagramHeight = 255;
 
@@ -70,23 +70,6 @@ public:
     bool begin() { return m_painter.begin(&m_writer); }
     void end() { m_painter.end(); }
 
-    // Monospaced text, such as the chord shape table, left-aligned
-    void preformatted(const QString &text)
-    {
-        QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-        font.setPointSizeF(kLyricSize - 1);
-        const QFontMetricsF metrics(font, &m_writer);
-        m_painter.setFont(font);
-        m_painter.setPen(Qt::black);
-        for (const QString &line : text.split(u'\n')) {
-            if (m_y + metrics.height() > m_pageHeight)
-                newPage();
-            m_painter.drawText(QPointF(0, m_y + metrics.ascent()), line);
-            m_y += metrics.height();
-        }
-        m_y += 10;
-    }
-
     // Title, then each non-empty detail line (author, capo) in grey, all centred
     void heading(const QString &title, const QStringList &details)
     {
@@ -107,7 +90,8 @@ public:
     // A grid of chord diagrams, six to a row, in the order the chords first appear. Spacing is
     // kept tight, since the diagrams have their own margins built in and every line saved helps
     // a song fit on one page.
-    void diagrams(const QStringList &chords, bool ukulele)
+    // songShapes: the song's own guitar shapes, used first (see Guitar::shape)
+    void diagrams(const QStringList &chords, bool ukulele, const QList<QPair<QString, QString>> &songShapes)
     {
         if (chords.isEmpty())
             return;
@@ -123,7 +107,12 @@ public:
                 m_y += height + rowGap;
             if (column == 0 && m_y + height > m_pageHeight)
                 newPage();
-            drawDiagram(QRectF(column * (width + gap), m_y, width, height), chords[i], ukulele);
+            const QRectF tile(column * (width + gap), m_y, width, height);
+            const auto shape = ukulele ? Ukulele::shape(chords[i]) : Guitar::shape(chords[i], songShapes);
+            if (shape)
+                drawShape(tile, chords[i], *shape);
+            else
+                drawMissing(tile, chords[i]);
         }
         // The bottom of each diagram is empty below the last fret, so the lyrics can start
         // slightly inside its box
@@ -193,6 +182,8 @@ private:
         QList<Row> rows;
         for (const QVariant &lineValue : lines) {
             const QVariantMap line = lineValue.toMap();
+            if (m_hideChords && line.value(QStringLiteral("chordOnly")).toBool())
+                continue;
             const bool withChords = line.value(QStringLiteral("hasChords")).toBool() && !m_hideChords;
             const QVariantList words = line.value(QStringLiteral("words")).toList();
             // A line of only chords (a progression row, an intro) has no lyric row under it
@@ -250,26 +241,9 @@ private:
         }
     }
 
-    void drawDiagram(const QRectF &tile, const QString &chord, bool ukulele)
+    // No diagram for this chord: a grey tile with its name, as in the app
+    void drawMissing(const QRectF &tile, const QString &chord)
     {
-        if (ukulele) {
-            if (const auto shape = Ukulele::shape(chord))
-                return drawUkulele(tile, chord, *shape);
-        } else {
-            const QImage image(QStringLiteral(":/resources/chords/") + ChordSheet::diagramFileName(chord));
-            if (!image.isNull()) {
-                const QSizeF size = QSizeF(image.size()).scaled(tile.size(), Qt::KeepAspectRatio);
-                const QRectF target(tile.center().x() - size.width() / 2, tile.y(), size.width(), size.height());
-                // The PDF writer applies the current pen and brush transparency to images too, so
-                // a translucent "no diagram" tile drawn just before would make this one faint
-                m_painter.setPen(Qt::black);
-                m_painter.setBrush(Qt::black);
-                m_painter.drawImage(target, image);
-                return;
-            }
-        }
-
-        // No diagram for this chord: a grey tile with its name, as in the app
         m_painter.setPen(Qt::NoPen);
         m_painter.setBrush(QColor(0, 0, 0, 20));
         m_painter.drawRoundedRect(tile, 6, 6);
@@ -284,15 +258,19 @@ private:
     }
 
     // Same drawing as ChordDiagram.qml: on a 200×255 grid, scaled into the tile
-    void drawUkulele(const QRectF &tile, const QString &name, const Ukulele::Shape &shape)
+    void drawShape(const QRectF &tile, const QString &name, const ChordShape &shape)
     {
-        constexpr qreal left = 40, right = 160, top = 92, bottom = 240, dot = 26;
-        constexpr int fretCount = 4;
+        constexpr qreal left = 40, right = 160, top = 92, bottom = 240;
+        const DiagramWindow window = ChordShapes::window(shape);
+        const int fretCount = window.fretCount;
         const int strings = static_cast<int>(shape.frets.size());
         const qreal stringGap = (right - left) / (strings - 1);
+        // Smaller than the string spacing, so dots on neighbouring strings don't touch
+        const qreal dot = std::min<qreal>(26, stringGap - 3);
         const qreal fretGap = (bottom - top) / fretCount;
         const auto stringX = [&](int string) { return left + string * stringGap; };
-        const auto fretY = [&](int fret) { return top + (fret - 0.5) * fretGap; };
+        const auto fretY = [&](int fret) { return top + (fret - window.baseFret + 0.5) * fretGap; };
+        const auto finger = [&](int string) { return string < shape.fingers.size() ? shape.fingers[string] : 0; };
 
         m_painter.save();
         m_painter.translate(tile.topLeft());
@@ -318,28 +296,44 @@ private:
 
         m_painter.setPen(Qt::NoPen);
         m_painter.setBrush(Qt::black);
-        m_painter.drawRect(QRectF(left - 1, top - 6, right - left + 2, 7));
+        // A thick nut when the diagram starts at the nut; otherwise a plain top line and the
+        // starting fret beside it
+        if (window.baseFret == 1)
+            m_painter.drawRect(QRectF(left - 1, top - 6, right - left + 2, 7));
+        else
+            m_painter.drawRect(QRectF(left, top - 1, right - left, 2));
         for (int i = 0; i < strings; ++i)
             m_painter.drawRect(QRectF(stringX(i) - 1, top, 2, bottom - top));
         for (int fret = 1; fret <= fretCount; ++fret)
             m_painter.drawRect(QRectF(left, top + fret * fretGap - 1, right - left, 2));
+
+        QFont fingerFont = m_lyricFont;
+        fingerFont.setPointSizeF(15);
+        if (window.baseFret > 1) {
+            // Clear of a dot or barre end on the last string
+            QFont labelFont = m_lyricFont;
+            labelFont.setPointSizeF(13);
+            m_painter.setFont(labelFont);
+            m_painter.setPen(Qt::black);
+            const qreal labelX = right + dot / 2 + 3;
+            m_painter.drawText(QRectF(labelX, top, kDiagramWidth + 10 - labelX, fretGap), Qt::AlignLeft | Qt::AlignVCenter,
+                               QStringLiteral("%1fr").arg(window.baseFret));
+        }
 
         // A finger on the same fret across several strings is a barre: one bar from the first
         // to the last of those strings
         struct Span { int first; int last; };
         QMap<QPair<int, int>, Span> spans;
         for (int i = 0; i < strings; ++i) {
-            if (shape.fingers[i] <= 0 || shape.frets[i] <= 0)
+            if (finger(i) <= 0 || shape.frets[i] <= 0)
                 continue;
-            const QPair<int, int> key(shape.fingers[i], shape.frets[i]);
+            const QPair<int, int> key(finger(i), shape.frets[i]);
             if (spans.contains(key))
                 spans[key].last = i;
             else
                 spans.insert(key, {i, i});
         }
 
-        QFont fingerFont = m_lyricFont;
-        fingerFont.setPointSizeF(15);
         m_painter.setFont(fingerFont);
         for (auto it = spans.constBegin(); it != spans.constEnd(); ++it) {
             const qreal x1 = stringX(it->first) - dot / 2;
@@ -351,9 +345,9 @@ private:
             m_painter.setPen(Qt::white);
             m_painter.drawText(shapeRect, Qt::AlignCenter, QString::number(it.key().first));
         }
-        // Strings with a fret but no finger number still get a dot
+        // Strings with a fret but no finger number get a plain dot
         for (int i = 0; i < strings; ++i) {
-            if (shape.frets[i] <= 0 || shape.fingers[i] > 0)
+            if (shape.frets[i] <= 0 || finger(i) > 0)
                 continue;
             m_painter.setPen(Qt::NoPen);
             m_painter.setBrush(Qt::black);
@@ -404,15 +398,15 @@ SongSharer::SongSharer(QObject *parent)
 {
 }
 
-bool SongSharer::share(const QVariantMap &song, int semitones, int capo, bool hideChords, const QString &instrument)
+bool SongSharer::share(const QVariantMap &song, int semitones, int capo, bool hideChords, const QString &instrument, bool diagrams)
 {
-    const QString path = writePdf(song, semitones, capo, hideChords, instrument);
+    const QString path = writePdf(song, semitones, capo, hideChords, instrument, diagrams);
     if (path.isEmpty())
         return false;
     return shareFile(path, song.value(QStringLiteral("title")).toString());
 }
 
-QString SongSharer::writePdf(const QVariantMap &song, int semitones, int capo, bool hideChords, const QString &instrument)
+QString SongSharer::writePdf(const QVariantMap &song, int semitones, int capo, bool hideChords, const QString &instrument, bool diagrams)
 {
     // One folder per share, emptied each time, so old PDFs don't pile up in app storage.
     // On Android it must be inside the app's files directory, which Qt's default
@@ -442,12 +436,14 @@ QString SongSharer::writePdf(const QVariantMap &song, int semitones, int capo, b
     layout.heading(title, {song.value(QStringLiteral("author")).toString(),
                            capoText(capo, hideChords)});
     if (!hideChords) {
-        layout.diagrams(ChordSheet::chordsUsed(progression + u'\n' + lyrics, semitones),
-                        instrument == QStringLiteral("ukulele"));
-        // The fingerings are for the song as written, so they're left out once it's shifted
-        const QString shapes = song.value(QStringLiteral("shapes")).toString();
-        if (semitones == 0 && !shapes.isEmpty())
-            layout.preformatted(shapes);
+        if (diagrams) {
+            // The song's own fingerings are for the song as written, so not once it's shifted
+            const auto songShapes = semitones == 0
+                ? SongLibrary::songShapeList(song.value(QStringLiteral("fretShapes")).toMap())
+                : QList<QPair<QString, QString>>();
+            layout.diagrams(ChordSheet::chordsUsed(progression + u'\n' + lyrics, semitones),
+                            instrument == QStringLiteral("ukulele"), songShapes);
+        }
         for (const QVariant &block : ChordSheet::layout(progression, semitones))
             layout.block(block.toMap());
     }

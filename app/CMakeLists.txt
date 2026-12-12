@@ -33,14 +33,12 @@ if(IOS)
     set_source_files_properties(songsharer_ios.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
 
-file(GLOB CHORD_IMAGES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/resources/chords/*.png)
 file(GLOB FONT_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/resources/fonts/*.ttf)
 qt_add_resources(appSongbook "assets"
     PREFIX "/"
     BASE ${PROJECT_SOURCE_DIR}
     FILES
-        ${PROJECT_SOURCE_DIR}/resources/data/songs.json
-        ${CHORD_IMAGES}
+        ${PROJECT_SOURCE_DIR}/resources/data/songs.cho
         ${FONT_FILES}
 )
 

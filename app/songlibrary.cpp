@@ -2,6 +2,7 @@
 
 #include "chordsheet.h"
 #include "config.h"
+#include "guitar.h"
 #include "songjson.h"
 #include "songsearch.h"
 #include "ukulele.h"
@@ -9,7 +10,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QFontDatabase>
 #include <QLocale>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -22,8 +22,27 @@
 
 namespace {
 
-const QString kBundledSongsPath = QStringLiteral(":/resources/data/songs.json");
-const QString kChordDirectory = QStringLiteral("/resources/chords/");
+const QString kBundledSongsPath = QStringLiteral(":/resources/data/songs.cho");
+
+// A shape as { frets, fingers, baseFret, fretCount } for ChordDiagram.qml, or an empty map
+QVariantMap shapeMap(const std::optional<ChordShape> &shape)
+{
+    if (!shape)
+        return {};
+    const auto toList = [](const QList<int> &values) {
+        QVariantList list;
+        for (int value : values)
+            list.append(value);
+        return list;
+    };
+    const DiagramWindow window = ChordShapes::window(*shape);
+    return {
+        {QStringLiteral("frets"), toList(shape->frets)},
+        {QStringLiteral("fingers"), toList(shape->fingers)},
+        {QStringLiteral("baseFret"), window.baseFret},
+        {QStringLiteral("fretCount"), window.fretCount},
+    };
+}
 
 QString originPart(const QString &origin, int part)
 {
@@ -193,8 +212,7 @@ QVariantMap SongLibrary::song(int row) const
         {QStringLiteral("capo"), song.capo},
         {QStringLiteral("strummingPattern"), song.strummingPattern},
         {QStringLiteral("progression"), song.progression},
-        {QStringLiteral("shapes"), ChordSheet::shapeTable(song.shapes, ChordSheet::chordsUsed(
-            ChordSheet::progressionLine(song.progression) + u'\n' + song.lyrics, 0))},
+        {QStringLiteral("fretShapes"), fretShapes(song.shapes)},
     };
 }
 
@@ -275,15 +293,9 @@ QString SongLibrary::progressionLine(const QString &progression) const
     return ChordSheet::progressionLine(progression);
 }
 
-QUrl SongLibrary::diagramSource(const QString &chord) const
+QVariantMap SongLibrary::guitarShape(const QString &chord, const QVariantMap &songShapes) const
 {
-    const QString path = kChordDirectory + ChordSheet::diagramFileName(chord);
-    if (!QFile::exists(u':' + path))
-        return {};
-    QUrl url;
-    url.setScheme(QStringLiteral("qrc"));
-    url.setPath(path);
-    return url;
+    return shapeMap(Guitar::shape(chord, songShapeList(songShapes)));
 }
 
 QString SongLibrary::simplifiedChord(const QString &chord) const
@@ -291,26 +303,25 @@ QString SongLibrary::simplifiedChord(const QString &chord) const
     return ChordSheet::simplifiedChord(chord);
 }
 
-QString SongLibrary::monospaceFamily() const
-{
-    return QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
-}
-
 QVariantMap SongLibrary::ukuleleShape(const QString &chord) const
 {
-    const auto shape = Ukulele::shape(chord);
-    if (!shape)
-        return {};
-    const auto toList = [](const QList<int> &values) {
-        QVariantList list;
-        for (int value : values)
-            list.append(value);
-        return list;
-    };
-    return {
-        {QStringLiteral("frets"), toList(shape->frets)},
-        {QStringLiteral("fingers"), toList(shape->fingers)},
-    };
+    return shapeMap(Ukulele::shape(chord));
+}
+
+QVariantMap SongLibrary::fretShapes(const QList<QPair<QString, QString>> &shapes)
+{
+    QVariantMap map;
+    for (const auto &[chord, frets] : shapes)
+        map.insert(chord, frets);
+    return map;
+}
+
+QList<QPair<QString, QString>> SongLibrary::songShapeList(const QVariantMap &fretShapes)
+{
+    QList<QPair<QString, QString>> shapes;
+    for (auto it = fretShapes.cbegin(); it != fretShapes.cend(); ++it)
+        shapes.append({it.key(), it.value().toString()});
+    return shapes;
 }
 
 void SongLibrary::loadInitialSongs()
@@ -499,5 +510,5 @@ void SongLibrary::onSyncFinished()
 
 QString SongLibrary::cachePath()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/songs.json");
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/library");
 }

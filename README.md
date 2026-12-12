@@ -9,12 +9,14 @@ Cross-platform (iOS + Android) songbook app built with Qt 6.12 (QML + C++). See 
 - `app/songsharer.*`, `app/songsharer_ios.mm` — the Share button: writes the song as a PDF (as currently shown: transposed, capo, chords on/off, with diagrams for the selected instrument) and opens the platform share sheet. iOS uses `UIActivityViewController`; Android sends an `ACTION_SEND` intent through the `FileProvider` that Qt's default Android manifest already declares (`<package>.qtprovider`), so no manifest changes are needed. The desktop build opens the PDF instead
 - `app/qml/` — UI
 - `src/chordsheet.*` — chord parsing, transposition, sheet layout
-- `src/songjson.*` — song JSON parsing/validation
+- `src/chordpro.*` — reads a ChordPro song library (the subset this app's songs use) into the app's song model
+- `src/songjson.*` — `parseSongs`: reads a library, ChordPro or the older JSON format
 - `src/songsearch.*` — search text folding (case, accents, apostrophes) and lyric line matching
-- `src/ukulele.*` — ukulele chord shapes (frets and fingers), drawn by `app/qml/ChordDiagram.qml`. A test checks each shape sounds its chord's notes and that every bundled guitar diagram has a ukulele counterpart
-- `resources/data/songs.json` — bundled starter library (24 songs from the ISGP Song Book and 51 of your own)
-- `tests/data/placeholder-songs.json` — the 5 placeholder test songs taken out of the library, kept for testing; not bundled or used by any test
-- `resources/chords/` — chord diagram PNGs (from the RY Songbook)
+- `src/chordshape.*` — chord name parsing and shape lookup shared by both instruments: a table of open shapes, then movable templates placed lowest on the neck; the window a diagram shows (from the nut, or a starting fret)
+- `src/guitar.*`, `src/ukulele.*` — each instrument's shape table and templates (frets and fingers). Diagrams are drawn from them by `app/qml/ChordDiagram.qml` and, for PDFs, `app/songsharer.cpp`; a song's own `shapes` come first for guitar at the written key. Tests check every shape and template sounds its chord's notes, and that every chord in the bundled songs, at every transposition, has a diagram
+- `resources/data/songs.cho` — bundled starter library, in ChordPro (23 songs from the ISGP Song Book and 52 of your own)
+- `data/alternate-songs.cho` — duplicates and alternate versions set aside from the library; not bundled
+- `tests/data/placeholder-songs.cho` — the 5 placeholder test songs taken out of the library, kept for testing; not bundled or used by any test
 - `tests/` — unit tests for the core (desktop builds only)
 
 ## Building
@@ -65,13 +67,13 @@ The app uses the Qt Quick Controls **Basic** style on every platform (`import Qt
 
 Basic ignores the system palette, so colours are defined in `app/qml/Theme.qml` (a QML singleton) and applied to the palette in `app/qml/Main.qml`. Each theme (Light, Dark, Cream, Forest, Pastel, Seashell) is one palette entry there. A "System" choice (Light or Dark following the phone) exists but is hidden in Settings for now (`Theme.systemChoiceShown`). Choosing a fixed theme also overrides the platform colour scheme (light or dark), so the keyboard and status bar match. Pastel's and Seashell's background splashes are drawn by `app/qml/SplashBackground.qml`.
 
-The song list title can use a bundled font, chosen in Settings: Gelasio, Lora or DM Serif Display (`resources/fonts/`, all SIL Open Font License, with each licence next to its font). Once one is settled on, the other two can be deleted.
+The song list title uses Gelasio, a bundled font. Lora and DM Serif Display are bundled too (`resources/fonts/`, all SIL Open Font License, with each licence next to its font): the choice between them is hidden from Settings, and setting `Theme.titleFontChoiceShown` to true offers it again.
 
 ## Importing songs
 
-`tools/import_isgp_csv.py <review.csv>` imports the songs marked in an ISGP Song Book review CSV into `resources/data/songs.json`: it converts them to this app's format, checks the chord markup (unbalanced brackets, section labels written as chords), applies the known source fixes listed in the script, and appends the songs not already in `songs.json` (matched by title). Songs already there are skipped, since `songs.json` is where they're edited after import; to re-import one, remove it from `songs.json` first. `--dry-run` reports without writing.
+`tools/import_isgp_csv.py <review.csv>` imports the songs marked in an ISGP Song Book review CSV into `resources/data/songs.cho`: it converts them to this app's ChordPro format (with `tools/chordpro.py`), checks the chord markup (unbalanced brackets, section labels written as chords), applies the known source fixes listed in the script, and appends the songs not already in `songs.cho` or `data/alternate-songs.cho` (matched by title). Songs already there are skipped, since `songs.cho` is where they're edited after import; to re-import one, remove it from `songs.cho` first. `--dry-run` reports without writing.
 
-`tools/chords_above.py` converts songs written with chords on their own line above the lyrics into inline `[Chord]` markup, placing each chord on the syllable under it. For a Google Doc, give it the doc's HTML and PDF exports (`.../export?format=html` and `?format=pdf`): `tools/chords_above.py --gdoc doc.html doc.pdf`. The HTML gives the lines; the PDF gives where each chord and letter is actually drawn, read with `tools/pdf_chars.swift` (macOS PDFKit, so this needs a Mac). Plain text works too: `--monospace song.txt`, or `song.txt font.ttf` for text laid out in a proportional font. It prints the converted song; titles, authors and adding to `songs.json` are done by hand.
+`tools/chords_above.py` converts songs written with chords on their own line above the lyrics into inline `[Chord]` markup, placing each chord on the syllable under it. For a Google Doc, give it the doc's HTML and PDF exports (`.../export?format=html` and `?format=pdf`): `tools/chords_above.py --gdoc doc.html doc.pdf`. The HTML gives the lines; the PDF gives where each chord and letter is actually drawn, read with `tools/pdf_chars.swift` (macOS PDFKit, so this needs a Mac). Plain text works too: `--monospace song.txt`, or `song.txt font.ttf` for text laid out in a proportional font. It prints the converted song; titles, authors and adding to `songs.cho` are done by hand. Its output is already valid ChordPro lyrics.
 
 ## App icon
 
@@ -94,6 +96,6 @@ The search box sets `Qt.ImhNoEditMenu | Qt.ImhNoTextHandles`, which turns off th
 The app loads songs from, in order of preference:
 
 1. The cached copy from the last successful sync
-2. The bundled `resources/data/songs.json`
+2. The bundled `resources/data/songs.cho`
 
-Tapping **Sync now** in Settings downloads the JSON from `Config::songSourceUrl`. A download that fails or contains no valid songs leaves the current library untouched. Invalid individual entries are skipped and counted in the status line.
+Tapping **Sync now** in Settings downloads the library from `Config::songSourceUrl` (`app/config.h`), currently a Google Drive file shared as "Anyone with the link", fetched through its direct-download URL (`https://drive.google.com/uc?export=download&id=<file id>`). To update the library, replace that file's contents while keeping the same file (Drive's "Manage versions" → upload a new version); uploading a new file instead gives it a new ID and the app keeps fetching the old one. A download that fails or contains no valid songs leaves the current library untouched. Invalid individual entries are skipped and counted in the status line. A library can be ChordPro (see VISION.md, "Song data format") or the older JSON array; a file starting with `[` is read as JSON.

@@ -204,6 +204,7 @@ Page {
 
                 Label {
                     Layout.topMargin: 8
+                    visible: Theme.titleFontChoiceShown
                     text: qsTr("Title font")
                     font.pixelSize: 13
                     color: Theme.secondaryText
@@ -211,7 +212,7 @@ Page {
 
                 // Each option previews the title in its own font
                 Repeater {
-                    model: Theme.titleFontOrder
+                    model: Theme.titleFontChoiceShown ? Theme.titleFontOrder : []
 
                     delegate: ItemDelegate {
                         id: fontOption

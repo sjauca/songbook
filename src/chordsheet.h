@@ -23,12 +23,16 @@ QStringList chordsUsed(const QString &lyrics, int semitones);
 // plain text. Blank lines are kept.
 QString progressionLine(const QString &progression);
 
-QString diagramFileName(const QString &chord);
+// Lyrics with each line written as bars ("/ G Em C /": chords, "-" holds and "//" only, with at
+// least one bar) turned into a chord-only line, as progressionLine does. Used for songs whose
+// sections each have their own progression.
+QString expandProgressionRows(const QString &lyrics);
 
-// A monospaced table of guitar fingerings, one column per chord and one row per string, high e
-// at the top as in tab. Chords are in the order given by order (the order they're played), then
-// any others. shapes are (chord, frets from low E to high e), as in Song::shapes.
-QString shapeTable(const QList<QPair<QString, QString>> &shapes, const QStringList &order);
+// One line of a ChordPro grid ("| C . Am . | G . C . ||") as a chord-only lyric line, drawn like a
+// progression row: "." (and "/") show as "-", "|" as "/", and other bar symbols (||, |., :|…) as
+// "//". Text before the first bar becomes an annotation line above it, text after the last bar a
+// line below it.
+QString gridLine(const QString &line);
 
 // A chord reduced to its root and, if it's minor, an "m": at most 3 characters, like a key name.
 // "C#maj7" -> "C#", "C#m7" -> "C#m", "Dadd11/F#" -> "D", "Bbm" -> "Bbm". Anything that doesn't

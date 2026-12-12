@@ -1,125 +1,152 @@
 # Songbook — Project Vision and Status
 
-Last updated: 2026-10-07. This is the master document for the project: what the app is, what's built, what's left, and what's waiting on a decision. README.md covers how to build and where things live in the code.
+Last updated: 2026-10-12. This is the master document for the project: what the app is, what's built, what's left, and what's waiting on a decision. README.md covers how to build and where things live in the code.
 
 ## Goal
 
 A cross-platform (iOS + Android) songbook app, maintained from a single codebase, that displays songs with chords for guitar and ukulele. Heavily inspired by the **ISGP Song Book – BC** app (React Native, by Borna Noureddin, songs in a Supabase database), whose songs are used here with the developer's verbal permission. No dependency on CloudKit, Supabase, or any service of our own: the app reads a JSON file.
 
-(Earlier notes called the starting point the "RY Songbook", a friend's SwiftUI/CloudKit app. The bundled guitar chord images came from that app's `Chords.bundle`. See "Waiting on decisions".)
+(Earlier notes called the starting point the "RY Songbook", a friend's SwiftUI/CloudKit app.)
 
 ## Status at a glance
 
-- **Built and working on the macOS dev build**, with unit tests passing (47 checks) and the Android APK and iOS app both building. Most features have only been checked in desktop screenshots and simulated taps, **not yet on a phone** (see "Not yet done").
-- **Library:** 75 bundled songs: 24 chosen from the ISGP Song Book and 51 of your own (from Google Docs, pasted text and the songs*.txt files). Every song has an author and a type. The 5 placeholder test songs are kept in `tests/data/placeholder-songs.json`.
-- **Code is not committed:** the whole Qt project is untracked in git, and the original Swift template's deletion is uncommitted.
+- **Built and working on the macOS dev build**, with unit tests passing (57 checks) and the Android APK and iOS app both building. Checked on a phone: sharing, keyboard dismissal, no clipboard prompt, themes switching the phone's light/dark mode, and the home-screen icon.
+- **Library:** 75 bundled songs, in ChordPro (`resources/data/songs.cho`): 23 chosen from the ISGP Song Book and 52 of your own (from Google Docs, pasted text and the songs*.txt files). Every song has an author and a type. The 5 placeholder test songs are kept in `tests/data/placeholder-songs.cho`, and duplicates or alternate versions set aside in `data/alternate-songs.cho` (the ISGP "O Son of Man", the same words as "Thou dost wish for gold"); the ISGP importer skips both.
+- **Committed to git** ("functional app", 2026-10-12).
 
 ## Done
 
 ### Song list (main screen)
-- Title ("Songbook") centred, in the font chosen in Settings; settings gear at the top right.
-- One search box for titles and lyrics. Matching ignores case, accents, apostrophes and chord markers ("bahaullah" finds "Bahá'u'lláh", "radiant" finds `radian[C]t`). Title matches first; lyric matches show the matching line. The cut/copy/paste menu is turned off (it also triggered iOS's clipboard prompt). Tapping anywhere outside the box, scrolling, tapping a button or opening a song closes the keyboard.
+- Title ("Songbook") centred, in Gelasio; settings gear at the top right.
+- One search box for titles and lyrics. Matching ignores case, accents, apostrophes and chord markers ("bahaullah" finds "Bahá'u'lláh", "radiant" finds `radian[C]t`). Title matches first; lyric matches show the matching line. The cut/copy/paste menu is turned off (it also triggered iOS's clipboard prompt). Tapping anywhere outside the box, scrolling, tapping a button or opening a song closes the keyboard. The ✕ clear button keeps the box focused (and focuses it if it wasn't), so a new search can be typed straight away.
 - Collapsible **Filters**: Type and Author as multi-select chips (any value within a field, all fields with a selection). A **Clear** button sits next to Filters. Search applies within the filters. Song count shown on the right.
 - **Random** (off by default, turned on in Settings): picks from the current results, never the same song twice in a row; a small ✕ returns to the full list.
 - Rounded card layout; Pastel and Seashell themes add soft colour splashes behind the list.
 
 ### Song page
-- Lyrics with chords above them; repeat sections (`{…}x2`) in a shaded box.
-- Chord progression above the lyrics, for songs that list chords at the top instead of (or as well as) inline: one or more rows of bars, always with a bar at each end (`/ C Am / G C /`), `-` holding a chord for a beat, `//` kept as written; a comma list of the chords used (`G, Bm, Em, C, D`); and labels such as "Verse" or "Chorus" as plain text. Transposed with the song, its chords get diagrams, and "Hide chords" hides it.
-- **How to play** table (in the Chords section and the PDF): a small monospaced table of guitar fingerings for chords played an unusual way, from the song's `shapes`. Shown only at the written key and capo, since the fingerings don't apply once shifted; otherwise a note says so. Inline bar lines (`[ | ]`) in lyrics also draw as `/`, which "Glory Glory" uses for a progression row above each stanza (see "Waiting on decisions").
-- **Chords** section (collapsed by default): chord diagrams with a **Guitar / Ukulele** switch (the selected one outlined, which matters in the Pastel and Forest themes), plus the strumming pattern. Guitar diagrams are the bundled images; ukulele diagrams are drawn from fret/finger data (GCEA tuning). Chords without a diagram show a "no diagram" tile.
+- Lyrics with chords above them; repeat sections (a ChordPro section labelled `x2`, or a chorus) in a shaded box.
+- Progressions are ChordPro grids, drawn as rows of bars above the lyrics or above the section they belong to (Glory Glory, I Beg Thee to Forgive Me, Try with all your hearts have one per section): `/ C - Am - / G - C - //`, with `-` for a held beat and `//` for a double bar; a grid's label ("Verse", "Intro") is shown above it. A line of the chords used (`G Bm Em C D`) works the same way without bars. Transposed with the song, with diagrams; "Hide chords" hides them, labels included.
+- **Chords** section (collapsed by default): chord diagrams with a **Guitar / Ukulele** switch (the selected one outlined, 2 points in Forest and 1.5 elsewhere, which matters in the Pastel and Forest themes), plus the strumming pattern. Both are drawn from fret/finger data (`src/guitar.cpp`, `src/ukulele.cpp`): open shapes from a table, other chords from movable barre shapes, so transposed songs get diagrams too; shapes up the neck show their starting fret ("4fr"). For guitar at the written key, a song's own `shapes` come first, drawn with plain dots. A slash chord without its own shape shows the chord before the slash. Chords without a diagram show a "no diagram" tile.
 - Capo line under the title, shown only when the song has a capo.
 - Top bar: back, **Share**, A− / A+ text size, settings gear (opens Settings with "‹ Song" to come back). Icons are centred in their pressed highlight.
 - **Collapsible bottom panel**, opened and closed by a corner button that stays in the same place:
-  - **Transpose** − / + (±11 semitones), shown as e.g. "+2: C→D", using the song's first chord simplified to a key-like name (root, plus "m" if minor: C/G → C, C#m7 → C#m). The − / + buttons never move while tapping. Reset appears when transposed.
+  - **Transpose** − / + (±11 semitones), shown as e.g. "+2: C→D", using the song's first chord simplified to a key-like name (root, plus "m" if minor: C/G → C, C#m7 → C#m). The − / + buttons never move while tapping. Reset appears when transposed. Transposed chords use the names guitarists use most (C#, Eb, F#, Ab, Bb) whatever the key; a slash chord's bass is spelled as a chord tone (E/G#, B/D#, Bb/D). Untransposed chords keep the song's own spelling.
   - **Capo**: "Play at capo N" / "No capo" opens a 0–11 picker; the song's written capo is marked with a dot.
   - **Hide chords / Show chords.**
 - Remembered between songs and launches: text size, hide chords. Capo and transpose reset per song, and the bottom panel starts closed.
 
 ### Share as PDF
 - Uses the phone's share sheet (iOS `UIActivityViewController`; Android `ACTION_SEND` via Qt's built-in FileProvider). The macOS build opens the PDF instead.
-- The PDF has the title and author centred, the capo (only if not 0), chord diagrams for the selected instrument (six per row, tight spacing so songs tend to fit one page), and the lyrics with chords, matching the song as currently set up. No transpose note, no footer. Letter or A4 by region.
+- The PDF has the title and author centred, the capo (only if not 0), chord diagrams for the instrument shown on the page, only if the song's Chords section is open (six per row, tight spacing so songs tend to fit one page), and the lyrics with chords, matching the song as currently set up. No transpose note, no footer. Letter or A4 by region.
 
 ### Settings
 - **Song list:** Show Random button.
 - **Default instrument:** Guitar or Ukulele (a song opens with this; can be switched within the song).
 - **Library:** sync status and **Sync now**.
-- **Appearance:** theme (Light, Dark, Cream, Forest, Pastel, Seashell) and title font (System, Gelasio, Lora, DM Serif Display). Selected options get a thin outline: the selected text colour, or in dark themes the normal text colour, so it shows against the background. A fixed theme also sets the phone's light/dark mode for the keyboard and status bar.
+- **Appearance:** theme (Light, Dark, Cream, Forest, Pastel, Seashell; all of them ship, and more may be added). The title font is Gelasio; the font choice (System, Gelasio, Lora, DM Serif Display) is hidden from Settings with `Theme.titleFontChoiceShown`, with the plumbing and font files kept. Selected options get a thin outline: the selected text colour, or in dark themes the normal text colour, so it shows against the background. A fixed theme also sets the phone's light/dark mode for the keyboard and status bar.
 
 ### Data and tools
-- Song JSON format (below), with `origin`, `capo` and `progression` optional; the RY app's `capo: -1` is read as 0.
-- Sync from a URL with an offline cache; the bundled copy is used until the first sync.
-- `tools/import_isgp_csv.py`: imports the songs marked in a review CSV of the ISGP library, converts and checks them (bad brackets, section labels written as chords), applies a short list of known source fixes, and adds only songs not already in `songs.json` (edits made there are never overwritten). Songs renamed here are listed in its `RENAMED` table so they're still recognised.
+- Songs are a ChordPro library (format below), read by `src/chordpro.cpp` into the same lyric markup the app used before, so the display, PDF and search didn't change. The older JSON format is still read. Converted on 2026-10-13 with `tools/chordpro.py`; every song was checked to display the same as before, at the written key and transposed, apart from the intended changes (chord lists without commas, labels as grid labels, one comment).
+- Sync from a URL with an offline cache; the bundled copy is used until the first sync. The URL is a Google Drive file (see README.md); each sync replaces the whole library.
+- `tools/import_isgp_csv.py`: imports the songs marked in a review CSV of the ISGP library, converts and checks them (bad brackets, section labels written as chords), applies a short list of known source fixes, and adds only songs not already in `songs.cho` (edits made there are never overwritten), written as ChordPro. Songs renamed here are listed in its `RENAMED` table so they're still recognised.
 - `tools/chords_above.py`: converts chords-above-lyrics songs to inline `[Chord]` markup. For Google Docs it takes the HTML export (line structure) and the PDF export (where each chord and letter is actually drawn, read with `tools/pdf_chars.swift`, macOS PDFKit); Google's rendering doesn't match the fonts' own widths, and docs mix fonts, sizes and bold within a line. Plain text works too (monospaced, or one proportional font). Chords are then nudged to a likely syllable start (one-syllable words take the chord at the start; "def|iled" becomes "de|filed", "ref|lect" "re|flect", "bea|uty" "beauty"); quick changes over one word keep their order. Downloading docs, titles, authors and adding songs are still done by hand.
 - Song data cleanup: repeat boxes all have an `xN` count; whole-song repeats, unlabelled boxes, `*Repeat*` notes and `|: :|` notation were removed; titles use lowercase "and", "of", "the".
-- Authors for the ISGP songs come from the Bahá’í Reference Library (bahai.org/library): lines of each song were searched against the library's index and traced to the original work (not to a compilation or a later letter quoting it). Types follow a rough rule: Prayer for prayers, Quote for Universal House of Justice messages, Writing for the rest.
+- Authors for the ISGP songs come from the Bahá’í Reference Library (bahai.org/library): lines of each song were searched against the library's index and traced to the original work (not to a compilation or a later letter quoting it). Types follow a rough rule: Prayer for prayers, Guidance for Universal House of Justice messages, Writing for the rest.
 
 ### App icon
 - Current icon: `24-outline-7-50deg`, a pastel background with an acoustic guitar drawn to the proportions of the reference `design/icon-mockups/guitar-shape.png`: its body shape traced from that drawing with a thin brown outline, a headstock like the reference's with tuning pegs, tilted 50° from horizontal. Exported for iOS (asset catalog), Android (adaptive icon with a themed-icon silhouette) and the macOS dev build. Generator and export scripts are in `design/`; further refinements just replace it.
 
 ### Tests
-- Unit tests for the core library: transposition, sheet layout, chord progressions, JSON parsing, search folding, ukulele shapes (each checked to play its chord's notes), chord simplification, and validity of the bundled songs.
+- Unit tests for the core library: transposition, sheet layout, chord progressions, JSON parsing, search folding, guitar and ukulele shapes and templates (each checked to play its chord's notes, guitar with the right bass note), diagram coverage of every song chord at every transposition, chord simplification, and validity of the bundled songs.
 
 ## Not yet done (in scope, just not done)
 
-- **Test on real phones.** Especially: the share sheet (iOS and Android), keyboard dismissal, the clipboard prompt being gone, themes switching the phone's light/dark mode, icons on the home screen (iOS, and Android's launcher shapes and themed icons), and general feel.
+- **Sharing refinements:** sharing works on the phone; you have refinements in mind.
 - **Your own songs:** keep converting them. Formats seen so far:
-  - Chords at the top (bars, multi-line charts with `-` holds, `| A | A |` charts rewritten as `/`, comma lists, Verse/Chorus labels), plain lyrics below: the `progression` field.
+  - Chords at the top (bars, multi-line charts with holds, Verse/Chorus labels): a grid at the top; a list of the chords used: a chord-only line.
   - Chords above the lyrics, in Google Docs or pasted text: `tools/chords_above.py`, checked against the doc's PDF.
-  - Lyrics only, no chords: as is ("Try with all your hearts").
+  - A progression per section: a grid above each one (Glory Glory, I Beg Thee to Forgive Me, Try with all your hearts).
   - If many more Google Docs come, wrap the steps into `tools/import_gdoc.py` (doc links in; download, convert, dry run, add new songs only).
-- **Review author and type of the imported songs** and flag any that look off. The closest calls: Bear and Endure (Fire Tablet) and Remember My Days (Tablet of Aḥmad) are Prayer because they're in the prayer book's "Special Tablets"; Glorious, Love and Unity and Love Gives Life are talks (Paris Talks), filed as Writing; Create Relationships and Remember At All Times weren't found in the library (authors from you, type Writing).
-- **Host the live song JSON** and set `Config::songSourceUrl` (still `https://example.com/songbook/songs.json`, so Sync currently fails).
 - **App identity:** bundle ID / package name (still `com.example.songbook`), version numbers, signing team.
-- **Commit the project to git.**
 
 ## Deferred on purpose
 
 - **"System" theme** (follow the phone's light/dark): hidden while there are this many themes. Re-enable with `Theme.systemChoiceShown`.
 - **A `key` field per song:** not needed for now; the transpose label uses the simplified first chord.
-- **Origin (location) filter:** supported by the model, not shown. The imported origins are also inconsistent ("BC" vs "ISGP BC", "Unknown").
+- **Origin, source and composer (low priority, hypothetical):** none of these is shown anywhere in the app for now, so gaps and inconsistencies in the data are fine. `origin` is in the model but not shown, and the imported values are inconsistent ("BC" vs "ISGP BC", "Unknown"). A `source` field (the book or message the words come from, e.g. "The Call of the Divine Beloved", "Riḍván 2008") and a `composer` field ("I Beg Thee to Forgive Me" credits Eric Farr in its source doc) could be added later.
 - **Accent colours:** the UI is deliberately monochrome; `Theme.accent`, `selectedFill`, `selectedText` are where a palette would go.
 - **Choosing the app icon in Settings:** possible on iOS (clean API, but iOS shows an alert each time), a workaround on Android (launcher-dependent). Revisit after the main icon is settled.
-- **Chord spelling:** transposition always uses sharps (A#, not Bb), which reads oddly in flat keys (and gives "C#/F" where "C#/E#" is correct). Key-aware spelling is a contained follow-up.
-- **Diagram coverage:** diagrams exist only for the 28 bundled chords (ukulele: same set except G6/4). Transposed songs and chords like Fadd9 show "no diagram" tiles. Songs now using chords without one: C7 and E7 (O Thou Kind Lord! Thou Hast Manifested Souls; E7 also in Unite the hearts of Thy servants), Bbm7 (Humble and Meek), Bb (Knowledge is as wings), D7 (We have observed the Fast), F#m (Deliver Us From This World), Fm, Fmaj7sus2 and Fsus2 (Try with all your hearts; the last two have fingerings in its How to play table). F#mb6b9 (I Beg Thee to Forgive Me; its fingering isn't in the source doc). Ukulele shapes are data and easy to add; guitar diagrams are images, so new ones would need drawing (or drawing all guitar diagrams from data, as the ukulele ones are).
+- **Diagram review:** diagrams are drawn from data (`docs/chord-diagrams-plan.md`), but the voicings haven't been reviewed by a player yet (step 7 of the plan). Remaining gaps: F#mb6b9 and Fmaj7sus2 have diagrams only at the written key (from their songs' shapes), and no ukulele diagram. Open question: a slash chord without its own shape is drawn as the chord before the slash with no mark.
 - **Share failure message:** if sharing fails, nothing visible happens.
 - **Testability refactor:** the filter/search ordering/random logic lives in the app's `SongLibrary`, so the unit tests can't reach it. Moving it into the core library would allow testing it.
 - **Out of the MVP** (possible later): importing/exporting song files; in-app song editing and "submit a song"; private/personal libraries; nearby sharing (QR, Bluetooth, local Wi-Fi); multiple song sources; image export of a song; scheduled background sync, and a `manifest.json` so sync can skip unchanged data.
 
+## Song sources: design under discussion
+
+The first pass is done: one source (a Google Drive file), and Sync replaces the whole library.
+
+**Current direction (2026-10-12):**
+- **ChordPro throughout.** Done for the first part (2026-10-13): Stefan's library is ChordPro, and the app reads ChordPro libraries (one file, songs separated by `{new_song}`). Only the title is required; author, type, capo and the rest are optional (`{lyricist}`/`{artist}`, `{capo}`, `{meta: type Prayer}`…). The app supports a defined subset: what Stefan's songs use, and no more. Other curators aren't expected to use other features; anything outside the subset is ignored or shown as plain text, and never breaks a song.
+- **One library at a time,** replaced whole, and **only by a deliberate user action** (Sync now, choosing a library, restoring one). No automatic sync.
+- **Library sources:** Stefan's public file by default, so his edits reach every user who taps Sync now, with no new app build. Or the user's own: a link, or a file opened on the phone (emailed, AirDropped, downloaded), which the app copies in. Anyone can "fork" Stefan's file, probably with a language model's help.
+- **Restore points:** every library the app has loaded is kept (each sync makes a new one), so the user can switch back to any of them without downloading again, which makes a mangled download harmless. The user can delete old ones. Each is small (Stefan's is about 40 KB).
+- **Links:** pasted share links are converted to direct downloads: Google Drive `drive.google.com/file/d/<id>/view…` becomes `drive.google.com/uc?export=download&id=<id>` (`?dl=1` is Dropbox's form, not Drive's), and GitHub links work as they are. A web page instead of a library (file not shared publicly) gets a clear message. A Google Doc holding the ChordPro text could work too, through its plain-text export link.
+- **Needs:** Settings for choosing and managing libraries; error reports naming each skipped song and why; a download size cap; registering the app to open ChordPro (and JSON) files; a curator guide (sample file, the format, a language-model prompt, hosting steps).
+
+Earlier ideas for multiple sources, from Stefan (2026-10-12):
+
+1. **Merge with review:** the user adds sources by pasting a URL. Sync compares the remote songs with the local ones and lists updated songs (same song, slightly different content), new songs, and name collisions (same title, different song). The user picks which to import and can rename collisions.
+2. **Single-source replace:** what the app does now. Only works with one source.
+3. **Collections:** each song records the source it came from; the song list can be filtered by source (e.g. Stefan, Zayn, Amelia); syncing a source replaces only the songs that came from it.
+
+Notes so far:
+- Telling "updated" from "new" by content similarity is guesswork (a fixed typo and a different arrangement can look alike). A stable `id` per song in the JSON would make it exact: same id = update, unknown id = new, same title with another id = collision.
+- The app is read-only, so there are no local edits that a replace could overwrite. That makes 3 simple and safe; a "review changes" step (new / changed / removed, by id) could sit on top of it later, which covers most of what 1 offers.
+- A song in two sources would appear twice under 3; the source filter or a duplicate notice would handle that.
+
 ## Waiting on decisions from Stefan
 
-1. **Title font:** pick one of Gelasio, Lora or DM Serif Display (or System); the other font files then get deleted.
-2. **Themes:** feedback on Cream, Forest, Pastel and Seashell; which ship, and which is the default for new installs (currently the phone's light/dark at first launch, i.e. Light or Dark).
-3. **Strumming patterns:** keep or drop (only 8 of the 24 imported songs have one).
-4. **"Take Flight" `[G(2nd time)]`:** keep as written (shows as a chord with its own "no diagram" tile) or rewrite as `[G]` plus "(2nd time)" in the lyrics.
-5. **Where the live JSON is hosted:** a public GitHub repo or Google Drive file, or reading the ISGP Supabase database directly (needs the other developer's agreement).
-6. **Provenance of the guitar chord images:** they came from the RY Songbook's `Chords.bundle`; confirm they're OK to ship (or redraw them, as the ukulele diagrams are).
-7. **Transpose Reset as an icon** (would give the transpose row more room): offered, not yet answered.
-8. **App icon:** 24-outline-7-50deg is exported; the angle is still open to change (60°, 55°, 50° or 45°; mockups 17–24 and their comparison sheets cover the alternatives).
-9. **Apple Developer Program enrollment** (US$99/yr): needed before TestFlight or the App Store; enrollment can take days to weeks.
-10. **Inline bar lines:** `[ | ]` in lyrics draws as `/`. "Glory Glory" now uses them for a progression row above each stanza (its sections have different progressions), where `/` matches the top-of-song progressions; "As You Press Ahead" no longer does. Keep `/`, or switch inline bars to `|` and give per-stanza progressions their own markup?
-11. **Title capitalisation:** a few titles don't match the style so far: "My Hope Is In Thee" ("In"), "Remember At All Times" ("At"), "The Steed of This Valley is Patience" ("This" vs "is"), "Protect me O My Lord" ("me"), "O Lord my God Assist Thy Loved Ones" ("my God"), "Deliver Us From This World" ("From"), "Je Suis Un Oiseau" (French titles usually capitalise only the first word). Sentence case: "O Lord! Make this youth radiant", "He will breathe into your hearts", "Sanctify your souls", "While a man is happy", "No greater joy", "Try with all your hearts", "We have observed the Fast". "O thou Kind Lord!…" was changed to "O Thou Kind Lord!…" on import.
-12. **Small display tweaks offered:** wider spacing in the progression row (currently single spaces); a thicker selected-option outline in Forest (1.5 → 2 points).
-13. **A `source` field** (e.g. "The Call of the Divine Beloved", "Riḍván 2008") to record the book or message a song's words come from: offered, not yet answered. A `composer` field would fit alongside it: "I Beg Thee to Forgive Me" credits Eric Farr in its source doc, which isn't stored anywhere yet.
-14. **songs3.txt import (flags):** "Ablaze" was marked ‘Abdu’l-Bahá, but the library has these words as Bahá’u’lláh's (Additional Tablets: "Ye must all be so ablaze in this day…"), so it's set to Bahá’u’lláh. "Finely Tempered Sword" had "hidden (x)" with no count; set to x4 to match "concealed (x4)". Renamed to avoid clashing titles: the new "O Son of Man" (Be thou content) is "O Son of Man! Be thou content"; "Thou dost with for gold" is "Thou dost wish for gold" (same words as the ISGP "O Son of Man", different arrangement). Fixed "though the light" → "through" in Unite and Bind and "Bbmin7" → "Bbm7" in Humble and Meek. "Burst Thy Cage Asunder" was replaced with the songs3 version (same chords, shorter lines).
+1. **Apple Developer Program enrollment** (US$99/yr): needed before TestFlight or the App Store; enrollment can take days to weeks.
 
 ## Song data format
 
-JSON array of songs:
+A library is one ChordPro file (`resources/data/songs.cho`), songs separated by `{new_song}`. The app reads the subset of ChordPro its songs use; other directives and `#` comment lines are ignored, never breaking a song. Only the title is required.
 
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `title` | string | yes | |
-| `origin` | string | no | Location: `City` or `City-Subgroup`; missing or `null` if unknown. Not shown as a filter |
-| `author` | string | no | Who wrote the words. Spelled identically across songs, since the Author filter groups by exact text |
-| `type` | string | no | One per song: `Prayer`, `Writing`, `Quote` or `Inspired`. The filter's options come from the data, so keep the spelling consistent |
-| `song` | string | no | Lyrics with inline `[Chord]` markers and `\n` line breaks. `{…}x2` marks a repeated section; `[A \| B]` puts two chords on one spot; `[ \| ]` is a bar line |
-| `capo` | int | no | 0–11: the capo the song was composed with. Missing means 0. Players can always move the capo and transpose, so there's no "variable" value; `-1` is read as 0 |
-| `strummingpattern` | string | no | One symbol per beat: `D` down, `U` up, anything else a rest (e.g. `D-D-DUDU`) |
-| `progression` | string | no | Chords listed at the top of the song, shown above the lyrics, transposed with them, with diagrams. Lines separated by `\n`, each one of: bars (chords separated by spaces, `/` between bars, e.g. `/ C Am / G C /`; missing end bars are added when shown; `-` holds a chord for a beat; `//` is kept as written); a comma list of the chords used, in no particular order (`G, Bm, Em, C, D`); a label such as `Verse` or `Chorus`; or a blank line |
-| `shapes` | object | no | Guitar fingerings for chords played an unusual way: chord name → six frets from low E to high e, separated by spaces (`"Cmaj7": "x 3 2 0 0 0"`; `x` muted, `0/3` either fret). Shown as the How to play table, in the order the chords are played |
+```
+{title: Deliver Us From This World}
+{lyricist: ‘Abdu’l-Bahá}
+{meta: type Prayer}
+{capo: 2}
+{define: Fsus2 base-fret 1 frets 1 3 3 0 1 1}
 
-Invalid entries are skipped and counted in the sync status rather than failing the whole library.
+{start_of_grid label="Verse"}
+| A . D A | E F#m D A ||
+{end_of_grid}
+
+Deliver us from this [G]world of vain illusions,
+{start_of_verse label="x2"}
+of the [C]Kingdom[Em][*|][C]
+{end_of_verse}
+```
+
+| ChordPro | Meaning in this app |
+|---|---|
+| `{title: …}` (or `{t: …}`) | Title. Required |
+| `{lyricist: …}` (or `{artist: …}`) | Author: who wrote the words. Spelled identically across songs, since the Author filter groups by exact text. The library uses `{lyricist}`; `{artist}` is read too, for files from other ChordPro apps, and `{lyricist}` wins if a song has both |
+| `{meta: type …}` | One per song: `Prayer`, `Writing`, `Guidance` or `Inspired`. The filter's options come from the data, so keep the spelling consistent |
+| `{meta: origin …}` | Location: `City` or `City-Subgroup`. Not shown in the app |
+| `{capo: N}` | 0–11: the capo the song was composed with. Players can always move the capo and transpose |
+| `{meta: strumming …}` | Strumming pattern, one symbol per beat: `D` down, `U` up, anything else a rest (`D-D-DUDU`) |
+| `{define: NAME base-fret 1 frets x 3 2 0 0 0}` | A guitar fingering for a chord played an unusual way (six strings, low E to high e, `x` muted), drawn as that chord's guitar diagram (plain dots, no finger numbers) at the written key and capo |
+| `[Chord]` in a lyric line | A chord placed before the syllable after it |
+| `[A][*\|][B]` | Two chords on one spot, shown "A \| B" (each side can hold several: `[D][*\|][D][G]`) |
+| `[*text]` | An annotation: text shown with the chords, never transposed. A line of only chords or annotations is hidden with Hide chords |
+| `[G] [Bm] [Em]` on a line of its own | The chords used in the song (a list, not a progression) |
+| `{start_of_grid label="…"}` … `{end_of_grid}` | A progression: bars of beats, `\| C . Am . \| G . C . \|\|`. `.` holds the chord for a beat (shown as `-`), `\|\|` is a double bar (shown as `//`). The label is shown above it. Shown as rows like the lyrics' chords, transposed, with diagrams |
+| `{start_of_verse label="x2"}` … `{end_of_verse}` | A repeated section, in a shaded box labelled x2. A chorus (`{start_of_chorus}`, `{soc}`) is boxed too, and `{chorus}` repeats it. Other sections are plain stanzas |
+| `{comment: …}` (or `{c: …}`) | A note line in the lyrics |
+
+Invalid songs are skipped and counted in the sync status rather than failing the whole library. The older JSON format (an array of songs with `title`, `author`, `type`, `origin`, `capo`, `strummingpattern`, `progression`, `shapes` and `song` fields) is still read, so older libraries and caches keep working.
 
 ## Technical direction
 

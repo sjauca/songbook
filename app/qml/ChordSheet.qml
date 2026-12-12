@@ -46,6 +46,7 @@ Column {
 
                         width: lines.width
                         height: modelData.words.length > 0 ? flow.implicitHeight : metrics.height
+                        visible: !(sheet.hideChords && modelData.chordOnly)
 
                         Flow {
                             id: flow

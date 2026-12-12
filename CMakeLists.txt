@@ -12,8 +12,14 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickContro
 qt_standard_project_setup(REQUIRES 6.12)
 
 qt_add_library(songbookcore STATIC
+    src/chordpro.cpp
+    src/chordpro.h
+    src/chordshape.cpp
+    src/chordshape.h
     src/chordsheet.cpp
     src/chordsheet.h
+    src/guitar.cpp
+    src/guitar.h
     src/song.h
     src/songjson.cpp
     src/songjson.h

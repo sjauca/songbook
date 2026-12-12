@@ -1,5 +1,8 @@
 #include "songjson.h"
 
+#include "chordpro.h"
+#include "chordsheet.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -67,7 +70,7 @@ std::optional<Song> songFromJson(const QJsonValue &value)
     song.title = title.toString();
     song.origin = origin.toString();
     song.capo = static_cast<int>(capoValue);
-    song.lyrics = lyrics.toString();
+    song.lyrics = ChordSheet::expandProgressionRows(lyrics.toString());
     song.strummingPattern = strumming.toString();
     QStringList progressionLines = progression.toString().split(u'\n');
     for (QString &line : progressionLines)
@@ -85,6 +88,10 @@ std::optional<Song> songFromJson(const QJsonValue &value)
 
 SongParseResult parseSongs(const QByteArray &json)
 {
+    // A library is ChordPro unless it's a JSON array (the older format)
+    if (!json.trimmed().startsWith('['))
+        return parseChordPro(json);
+
     SongParseResult result;
 
     QJsonParseError parseError;

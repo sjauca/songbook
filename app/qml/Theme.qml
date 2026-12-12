@@ -11,7 +11,7 @@ QtObject {
     // "system" (follows the phone's light/dark setting), or one of the palettes below
     property string mode: "system"
     // A key of titleFonts below; "" is the system font
-    property string titleFont: ""
+    property string titleFont: "gelasio"
 
     // Each palette sets every colour. dark says whether it's a dark theme, which decides the
     // colour scheme requested from the platform (keyboard, status bar text). splashes are
@@ -104,7 +104,10 @@ QtObject {
         dmserif: { label: "DM Serif Display", family: dmserif.name, weight: Font.Normal, note: qsTr("Bold display serif") },
     })
     readonly property var titleFontOrder: ["", "gelasio", "lora", "dmserif"]
-    readonly property var titleFontChoice: titleFonts[titleFont] ?? null
+    // The title font choice is hidden from Settings for now and the title is always Gelasio. Set
+    // to true to offer it again; the saved choice and the other fonts are still supported.
+    readonly property bool titleFontChoiceShown: false
+    readonly property var titleFontChoice: titleFonts[titleFontChoiceShown ? titleFont : "gelasio"] ?? null
     readonly property string titleFamily: titleFontChoice ? titleFontChoice.family : ""
     readonly property int titleWeight: titleFontChoice ? titleFontChoice.weight : Font.Bold
 

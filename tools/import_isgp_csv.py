@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Imports songs marked in an ISGP Song Book review CSV into resources/data/songs.json.
+"""Imports songs marked in an ISGP Song Book review CSV into resources/data/songs.cho.
 
 The CSV is the review export of the ISGP Song Book library (columns include "include",
 "title", "origin", "capo", "strumming", "lyrics (with chords)", "id"). Rows with anything
@@ -7,21 +7,24 @@ in the "include" column are imported; the rest are ignored.
 
     tools/import_isgp_csv.py <review.csv> [--dry-run]
 
-Each marked song whose title isn't in songs.json yet is converted to this app's format,
-checked for markup problems (see check_lyrics), and appended. Songs already in songs.json
-are skipped and listed, since songs.json is where songs are edited after import; to
-re-import one, remove it from songs.json first.
+Each marked song whose title isn't in songs.cho yet is converted to this app's format,
+checked for markup problems (see check_lyrics), and appended as ChordPro (see chordpro.py).
+Songs already in songs.cho are skipped and listed, since songs.cho is where songs are edited
+after import; to re-import one, remove it from songs.cho first. Songs set aside in
+data/alternate-songs.cho (duplicates and alternate versions) are skipped too.
 Problems are reported; the run stops without writing if any are unresolved.
 """
 
 import argparse
 import csv
-import json
 import re
 import sys
 from pathlib import Path
 
-SONGS_JSON = Path(__file__).resolve().parent.parent / "resources" / "data" / "songs.json"
+import chordpro
+
+SONGS = Path(__file__).resolve().parent.parent / "resources" / "data" / "songs.cho"
+ALTERNATES = Path(__file__).resolve().parent.parent / "data" / "alternate-songs.cho"
 
 # Corrections to the source data, keyed by the song's ISGP database id. Each is a plain
 # text replacement, applied before checking, for errors that are unambiguous.
@@ -93,13 +96,15 @@ def convert(row):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("csv", type=Path)
-    parser.add_argument("--dry-run", action="store_true", help="check and report, but don't write songs.json")
+    parser.add_argument("--dry-run", action="store_true", help="check and report, but don't write songs.cho")
     args = parser.parse_args()
 
     with args.csv.open(encoding="utf-8-sig", newline="") as f:
         rows = [row for row in csv.DictReader(f) if row["include"].strip()]
-    existing = json.loads(SONGS_JSON.read_text(encoding="utf-8"))
-    titles = {song["title"].casefold() for song in existing}
+    existing = SONGS.read_text(encoding="utf-8")
+    titles = {title.casefold() for title in chordpro.titles(existing)}
+    if ALTERNATES.exists():
+        titles |= {title.casefold() for title in chordpro.titles(ALTERNATES.read_text(encoding="utf-8"))}
     def local_title(row):
         return RENAMED.get(row["title"].strip(), row["title"].strip())
 
@@ -110,15 +115,16 @@ def main():
     for p in problems:
         print("problem:", p)
 
-    existing.extend(added)
-    print(f"{len(rows)} marked: {len(added)} new, {len(skipped)} already in songs.json and skipped {skipped}")
+    print(f"{len(rows)} marked: {len(added)} new, {len(skipped)} already in songs.cho or set aside, and skipped {skipped}")
     if problems:
         sys.exit("Not written: fix the problems above (in the source, or in FIXES) and run again.")
     if args.dry_run:
-        print("Dry run: songs.json not written.")
+        print("Dry run: songs.cho not written.")
         return
-    SONGS_JSON.write_text(json.dumps(existing, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"Wrote {SONGS_JSON} ({len(existing)} songs).")
+    if added:
+        text = existing.rstrip("\n") + "".join(f"\n\n{chordpro.SEPARATOR}\n\n" + chordpro.song_to_chordpro(s) for s in added)
+        SONGS.write_text(text + "\n", encoding="utf-8")
+    print(f"Wrote {SONGS} ({len(chordpro.titles(SONGS.read_text(encoding='utf-8')))} songs).")
 
 
 if __name__ == "__main__":

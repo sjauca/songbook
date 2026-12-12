@@ -29,6 +29,10 @@ TextField {
         iconName: "close"
         iconSize: 16
         Accessible.name: qsTr("Clear search")
-        onClicked: control.cleared()
+        focusPolicy: Qt.NoFocus
+        onClicked: {
+            control.forceActiveFocus()
+            control.cleared()
+        }
     }
 }

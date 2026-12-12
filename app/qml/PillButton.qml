@@ -69,7 +69,7 @@ Button {
         radius: height / 2
         color: control.filled ? Theme.selectedFill : Theme.subtleFill
         border.color: Theme.dark ? Theme.accent : control.foreground
-        border.width: control.outlineWhenChecked && control.checked ? 1.5 : 0
+        border.width: control.outlineWhenChecked && control.checked ? (Theme.mode === "forest" ? 2 : 1.5) : 0
     }
 
     opacity: !enabled ? 0.4 : down ? 0.7 : 1

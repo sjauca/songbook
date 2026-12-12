@@ -76,14 +76,20 @@ public:
     Q_INVOKABLE QVariantList sheet(const QString &lyrics, int semitones) const;
     Q_INVOKABLE QStringList chordsUsed(const QString &lyrics, int semitones) const;
     Q_INVOKABLE QString progressionLine(const QString &progression) const;
-    Q_INVOKABLE QUrl diagramSource(const QString &chord) const;
+    // { frets: [...], fingers: [...], baseFret, fretCount } for drawing a guitar diagram
+    // (see ChordDiagram.qml), or an empty map if the chord has no guitar shape. songShapes is
+    // the song's "fretShapes", used first; pass an empty map once the song is transposed,
+    // since its own fingerings no longer apply. See Guitar::shape.
+    Q_INVOKABLE QVariantMap guitarShape(const QString &chord, const QVariantMap &songShapes) const;
     // See ChordSheet::simplifiedChord
     Q_INVOKABLE QString simplifiedChord(const QString &chord) const;
-    // { frets: [...], fingers: [...] } for drawing a ukulele diagram, or an empty map if the
-    // chord has no ukulele shape. See Ukulele::Shape.
+    // As guitarShape, for a ukulele. See Ukulele::shape.
     Q_INVOKABLE QVariantMap ukuleleShape(const QString &chord) const;
-    // The platform's monospaced font, for the chord shape table
-    Q_INVOKABLE QString monospaceFamily() const;
+
+    // A song's own guitar shapes (Song::shapes) as the "fretShapes" map in song(), chord to
+    // frets, and back
+    static QVariantMap fretShapes(const QList<QPair<QString, QString>> &shapes);
+    static QList<QPair<QString, QString>> songShapeList(const QVariantMap &fretShapes);
 
 signals:
     void searchTextChanged();

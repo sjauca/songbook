@@ -85,7 +85,7 @@ Page {
                     iconName: "share"
                     iconSize: 20
                     Accessible.name: qsTr("Share as PDF")
-                    onClicked: SongSharer.share(page.song, page.semitones, page.capoKey, page.hideChords, page.instrument)
+                    onClicked: SongSharer.share(page.song, page.semitones, page.capoKey, page.hideChords, page.instrument, page.showDetails)
                 }
 
                 FlatToolButton {
@@ -200,23 +200,20 @@ Page {
                     Repeater {
                         model: page.showDetails ? SongLibrary.chordsUsed(page.chordSource, page.semitones) : []
 
-                        // Guitar diagrams are bundled images; ukulele diagrams are drawn from
-                        // fret data. Either way, a chord without one gets a "no diagram" tile.
+                        // Diagrams are drawn from fret data: for guitar, the song's own shapes
+                        // first while it's played as written. A chord without one gets a
+                        // "no diagram" tile.
                         delegate: Item {
                             id: diagram
                             required property string modelData
-                            readonly property bool ukulele: page.instrument === "ukulele"
-                            readonly property url source: ukulele ? "" : SongLibrary.diagramSource(modelData)
-                            readonly property var shape: ukulele ? SongLibrary.ukuleleShape(modelData) : ({})
-                            readonly property bool available: ukulele ? shape.frets !== undefined
-                                                                      : source.toString() !== ""
+                            readonly property var shape: page.instrument === "ukulele"
+                                                         ? SongLibrary.ukuleleShape(modelData)
+                                                         : SongLibrary.guitarShape(modelData, page.semitones === 0 ? page.song.fretShapes ?? {} : {})
+                            readonly property bool available: shape.frets !== undefined
 
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
-                            Layout.preferredHeight: !available ? width
-                                                    : ukulele ? width * 255 / 200
-                                                    : image.implicitWidth > 0 ? width * image.implicitHeight / image.implicitWidth
-                                                    : width
+                            Layout.preferredHeight: available ? width * 255 / 200 : width
 
                             Rectangle {
                                 anchors.fill: parent
@@ -225,24 +222,12 @@ Page {
                                 color: Theme.diagramTile
                             }
 
-                            Image {
-                                id: image
-                                anchors.fill: parent
-                                anchors.margins: 4
-                                visible: diagram.available && !diagram.ukulele
-                                source: diagram.source
-                                sourceSize.width: 320
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
-                            }
-
                             ChordDiagram {
                                 anchors.fill: parent
                                 anchors.margins: 4
-                                visible: diagram.available && diagram.ukulele
+                                visible: diagram.available
                                 name: diagram.modelData
-                                frets: diagram.shape.frets ?? []
-                                fingers: diagram.shape.fingers ?? []
+                                shape: diagram.shape
                             }
 
                             Rectangle {
@@ -284,32 +269,6 @@ Page {
                     visible: page.showDetails && page.song.strummingPattern !== ""
                     Layout.alignment: Qt.AlignHCenter
                     pattern: page.song.strummingPattern
-                }
-
-                Label {
-                    visible: page.showDetails && page.song.shapes !== ""
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.topMargin: 4
-                    text: qsTr("How to play:")
-                    font.bold: true
-                }
-
-                // The fingerings are for the song as written, so they're replaced by a note once
-                // the capo or key changes
-                Label {
-                    visible: page.showDetails && page.song.shapes !== "" && page.semitones === 0
-                    Layout.alignment: Qt.AlignHCenter
-                    text: page.song.shapes
-                    font.family: SongLibrary.monospaceFamily()
-                    font.pixelSize: 15
-                }
-
-                Label {
-                    visible: page.showDetails && page.song.shapes !== "" && page.semitones !== 0
-                    Layout.alignment: Qt.AlignHCenter
-                    text: qsTr("Shown for the original key and capo")
-                    font.pixelSize: 14
-                    color: Theme.secondaryText
                 }
 
                 ChordSheet {
