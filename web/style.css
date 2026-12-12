@@ -5,7 +5,8 @@
   --sheet-size: 17px;
 }
 
-/* Palettes from app/qml/Theme.qml. --bg is behind the song list, --reading behind a song. */
+/* Palettes from app/qml/Theme.qml. The web version puts --bg behind songs too (the app uses
+   --reading there), so the themes look different from each other on song pages as well. */
 [data-theme="light"] {
   color-scheme: light;
   --bg: #f2f2f7; --card: #ffffff; --reading: #ffffff; --raised: #f2f2f7;
@@ -65,8 +66,6 @@ main {
   padding: 0 16px calc(96px + env(safe-area-inset-bottom));
 }
 
-body.on-song { background: var(--reading); }
-
 [hidden] { display: none !important; }
 
 button, select, input { font: inherit; color: inherit; }
@@ -80,8 +79,8 @@ button {
 
 /* ---- Song list ---- */
 
-/* Pastel and Seashell: soft blobs of colour behind the song list, as in the app */
-body.on-list.splashes::before {
+/* Pastel and Seashell: soft blobs of colour behind the page (in the app, the song list only) */
+html.splashes body::before {
   content: "";
   position: fixed;
   inset: 0;
@@ -212,8 +211,35 @@ body.on-list.splashes::before {
   gap: 4px;
   margin: 0 -16px;
   padding: calc(6px + env(safe-area-inset-top)) 8px 6px;
-  background: var(--reading);
   z-index: 1;
+}
+
+/* The bar's see-through background, on its own layer so it can be the window's full width
+   and fade out below the bar instead of ending at a hard edge. Lyrics scrolling under it are
+   blurred. */
+.topbar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: -24px;
+  left: 50%;
+  width: 100vw;
+  transform: translateX(-50%);
+  z-index: -1;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 75%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+}
+
+/* With splashes, any tint shows as a paler band, so there it's only a blur (the splashes are
+   soft already, so they look unchanged through it) */
+html.splashes .topbar::before {
+  background: transparent;
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
 }
 
 .spacer { flex: 1; }

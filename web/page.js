@@ -306,7 +306,7 @@
   });
 
   // The theme is set on <html> by index.html before the page draws; this keeps the choice and
-  // the splashes behind the song list in step
+  // the splashes in step
   // The palette at the top of the song list and of each song page
   const THEMES = [['light', 'Light'], ['dark', 'Dark'], ['cream', 'Cream'], ['forest', 'Forest'], ['pastel', 'Pastel'], ['seashell', 'Seashell']];
   const themeSelects = document.querySelectorAll('.theme-select');
@@ -314,7 +314,7 @@
   function applyTheme() {
     const theme = document.documentElement.dataset.theme;
     for (const select of themeSelects) select.value = theme;
-    document.body.classList.toggle('splashes', theme === 'pastel' || theme === 'seashell');
+    document.documentElement.classList.toggle('splashes', theme === 'pastel' || theme === 'seashell');
   }
   for (const select of themeSelects) {
     select.replaceChildren(...THEMES.map(([value, label]) => {
