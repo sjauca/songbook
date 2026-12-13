@@ -179,6 +179,120 @@
     );
   }
 
+  // ---- Chords section: diagrams and strumming ----
+
+  let showDetails = false;
+  let instrument = localStorage.getItem('instrument') === 'ukulele' ? 'ukulele' : 'guitar';
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attributes, text) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // A chord diagram, drawn like app/qml/ChordDiagram.qml on its 200 x 255 grid: name on top,
+  // open-string circles and crosses, the nut (or the starting fret, up the neck), the frets,
+  // and numbered finger dots. A finger holding several strings at one fret is a barre; without
+  // finger numbers (a song's own shapes) every fretted string gets a plain dot.
+  function diagramSvg(name, shape) {
+    const { frets, fingers, baseFret, fretCount } = shape;
+    const strings = frets.length;
+    const left = 40, right = 160, top = 92, bottom = 240;
+    const stringGap = strings > 1 ? (right - left) / (strings - 1) : 0;
+    const fretGap = (bottom - top) / fretCount;
+    // Smaller than the string spacing, so dots on neighbouring strings don't touch
+    const dot = Math.min(26, stringGap - 3);
+    const finger = i => fingers[i] || 0;
+    const stringX = i => left + i * stringGap;
+    const fretY = fret => top + (fret - baseFret + 0.5) * fretGap;
+    const svg = svgEl('svg', { viewBox: '0 0 200 255', role: 'img', 'aria-label': name });
+    const line = (x1, y1, x2, y2) => svg.append(svgEl('line', { x1, y1, x2, y2, stroke: '#000', 'stroke-width': 2 }));
+    const label = (x, y, text, size, attributes = {}) =>
+      svg.append(svgEl('text', { x, y, 'font-size': size, 'dominant-baseline': 'central', 'text-anchor': 'middle', ...attributes }, text));
+
+    label(100, 23, name, 26, { fill: '#000' });
+    // The nut is thicker, upwards; up the neck the top is a plain fret line
+    if (baseFret === 1) svg.append(svgEl('rect', { x: left - 1, y: top + 1 - 7, width: right - left + 2, height: 7, fill: '#000' }));
+    else line(left - 1, top, right + 1, top);
+    for (let i = 0; i < strings; ++i) line(stringX(i), top, stringX(i), bottom);
+    for (let k = 1; k <= fretCount; ++k) line(left - 1, top + k * fretGap, right + 1, top + k * fretGap);
+
+    frets.forEach((fret, i) => {
+      if (fret === 0) svg.append(svgEl('circle', { cx: stringX(i), cy: 65, r: 8, fill: 'none', stroke: '#000', 'stroke-width': 2 }));
+      else if (fret < 0) {
+        line(stringX(i) - 6, 59, stringX(i) + 6, 71);
+        line(stringX(i) + 6, 59, stringX(i) - 6, 71);
+      }
+    });
+    if (baseFret > 1) label(right + dot / 2 + 3, top + fretGap / 2, baseFret + 'fr', 13, { 'text-anchor': 'start', fill: '#000' });
+
+    // Barres: one per (finger, fret) held on two or more strings, spanning the outermost
+    const barres = new Map();
+    frets.forEach((fret, i) => {
+      if (finger(i) <= 0 || fret <= 0) return;
+      const key = finger(i) + ':' + fret;
+      if (barres.has(key)) barres.get(key).last = i;
+      else barres.set(key, { finger: finger(i), fret, first: i, last: i });
+    });
+    const spans = [...barres.values()].filter(b => b.last > b.first);
+    for (const b of spans) {
+      svg.append(svgEl('rect', {
+        x: stringX(b.first) - dot / 2, y: fretY(b.fret) - dot / 2,
+        width: (b.last - b.first) * stringGap + dot, height: dot, rx: dot / 2, fill: '#000',
+      }));
+      label((stringX(b.first) + stringX(b.last)) / 2, fretY(b.fret), b.finger, 15, { fill: '#fff' });
+    }
+    frets.forEach((fret, i) => {
+      if (fret <= 0 || spans.some(b => b.finger === finger(i) && b.fret === fret)) return;
+      svg.append(svgEl('circle', { cx: stringX(i), cy: fretY(fret), r: dot / 2, fill: '#000' }));
+      if (finger(i) > 0) label(stringX(i), fretY(fret), finger(i), 15, { fill: '#fff' });
+    });
+    return svg;
+  }
+
+  function renderDetails() {
+    const hasChords = Core.chordsUsed(song.lyrics, 0).length > 0;
+    const hasDetails = hasChords || song.strummingPattern !== '';
+    $('chords-toggle').hidden = !hasDetails;
+    $('chords-toggle').setAttribute('aria-expanded', String(showDetails));
+    $('details').hidden = !(showDetails && hasDetails);
+    if ($('details').hidden) return;
+
+    $('instruments').hidden = !hasChords;
+    for (const button of $('instruments').children) button.classList.toggle('checked', button.dataset.instrument === instrument);
+
+    // For guitar, the song's own shapes come first while it's played as written. A chord
+    // without a shape gets a "no diagram" tile.
+    const semitones = capoShift() + transpose;
+    $('diagrams').replaceChildren(
+      ...Core.chordsUsed(song.lyrics, semitones).map(chord => {
+        const shape = instrument === 'ukulele' ? Core.ukuleleShape(chord) : Core.guitarShape(chord, semitones === 0 ? song.shapes : []);
+        if (!shape) {
+          const tile = el('div', 'no-diagram');
+          tile.append(el('span', 'name', chord), el('span', 'note', 'no diagram'));
+          return tile;
+        }
+        const tile = el('div', 'diagram');
+        tile.append(diagramSvg(chord, shape));
+        return tile;
+      })
+    );
+
+    $('strumming-section').hidden = song.strummingPattern === '';
+    $('strumming').replaceChildren(
+      ...[...song.strummingPattern].map((stroke, i) => {
+        const beat = el('div', 'beat');
+        beat.append(
+          el('span', 'stroke', stroke === 'D' ? '↓' : stroke === 'U' ? '↑' : '–'),
+          el('span', 'count', i % 2 ? '&' : String(Math.floor(i / 2) + 1))
+        );
+        return beat;
+      })
+    );
+  }
+
   // Moving the capo down a fret means shapes a semitone higher; the song sounds the same
   const capoShift = () => song.capo - capo;
 
@@ -203,8 +317,10 @@
 
   function renderSong() {
     setControlsOpen(false);
+    showDetails = false;
     $('song-title').textContent = song.title;
     $('song-details').textContent = [song.type, song.author].filter(Boolean).join(' · ');
+    $('song-author').textContent = song.author;
     $('song-capo').textContent = song.capo ? 'Capo ' + song.capo : '';
     const options = [];
     for (let n = 0; n <= 11; ++n) {
@@ -216,6 +332,7 @@
     $('capo').replaceChildren(...options);
     renderSheet();
     renderControls();
+    renderDetails();
   }
 
   // ---- URL state ----
@@ -249,6 +366,7 @@
       if (!$('song-page').hidden && sameSong) {
         renderSheet();
         renderControls();
+        renderDetails();
         return;
       }
       if (!$('list-page').hidden) listScroll = window.scrollY;
@@ -274,9 +392,32 @@
     writeHash();
     renderSheet();
     renderControls();
+    renderDetails();
   }
 
   // ---- Events ----
+
+  $('chords-toggle').addEventListener('click', () => {
+    showDetails = !showDetails;
+    renderDetails();
+  });
+  for (const button of $('instruments').children) {
+    button.addEventListener('click', () => {
+      instrument = button.dataset.instrument;
+      localStorage.setItem('instrument', instrument);
+      renderDetails();
+    });
+  }
+
+  // Printing (and "Save as PDF") uses the print styles in style.css: the song as it's set up
+  // now. The PDF's default file name comes from the page title, so it's just the song's.
+  $('print').addEventListener('click', () => window.print());
+  window.addEventListener('beforeprint', () => {
+    if (song) document.title = song.title;
+  });
+  window.addEventListener('afterprint', () => {
+    if (song) document.title = song.title + ' \u2013 Songbook';
+  });
 
   $('search').addEventListener('input', renderList);
   $('filters-toggle').addEventListener('click', () => setFiltersOpen($('filters').hidden));

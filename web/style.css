@@ -12,6 +12,7 @@
   --bg: #f2f2f7; --card: #ffffff; --reading: #ffffff; --raised: #f2f2f7;
   --fill: #e5e5ea; --line: #d1d1d6; --text: #000000; --secondary: #6c6c70;
   --selected-fill: #000000; --selected-text: #ffffff;
+  --diagram-tile: #ffffff; --selected-outline: #ffffff;
 }
 [data-theme="dark"] {
   color-scheme: dark;
@@ -19,12 +20,14 @@
   --fill: #3a3a3c; --line: #48484a; --text: #ffffff; --secondary: #98989f;
   --shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
   --selected-fill: #ffffff; --selected-text: #000000;
+  --diagram-tile: #ffffff; --selected-outline: #ffffff;
 }
 [data-theme="cream"] {
   color-scheme: light;
   --bg: #ece0c8; --card: #f7efdd; --reading: #f7efdd; --raised: #ece0c8;
   --fill: #e2d3b5; --line: #d3c09c; --text: #2e2820; --secondary: #7a6c58;
   --selected-fill: #2e2820; --selected-text: #f7efdd;
+  --diagram-tile: #f7efdd; --selected-outline: #f7efdd;
 }
 [data-theme="forest"] {
   color-scheme: dark;
@@ -32,6 +35,7 @@
   --fill: #284232; --line: #34503f; --text: #e9dfc4; --secondary: #a7b298;
   --shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
   --selected-fill: #c9dfbf; --selected-text: #13221a;
+  --diagram-tile: #e9dfc4; --selected-outline: #e9dfc4;
 }
 [data-theme="pastel"] {
   color-scheme: light;
@@ -39,6 +43,7 @@
   --fill: #f6dfe5; --line: #ebd2d9; --text: #272632; --secondary: #77737f;
   --splash1: #f6c4bd; --splash2: #fae3a0; --splash3: #bcd5f2;
   --selected-fill: #b9d3f0; --selected-text: #1d2b3c;
+  --diagram-tile: #fffaf0; --selected-outline: #1d2b3c;
 }
 [data-theme="seashell"] {
   color-scheme: light;
@@ -46,6 +51,7 @@
   --fill: #dce8f6; --line: #c9d9ec; --text: #272632; --secondary: #737683;
   --splash1: #bcd5f2; --splash2: #fae3a0; --splash3: #c4e6e8;
   --selected-fill: #93b7e3; --selected-text: #172638;
+  --diagram-tile: #fffaf0; --selected-outline: #172638;
 }
 
 * { box-sizing: border-box; }
@@ -215,13 +221,13 @@ html.splashes body::before {
 }
 
 /* The bar's see-through background, on its own layer so it can be the window's full width
-   and fade out below the bar instead of ending at a hard edge. Lyrics scrolling under it are
-   blurred. */
+   and fade out over the bar's bottom edge instead of ending at a hard line. Lyrics scrolling
+   under it are blurred. (It stays within the bar: below it, it would blur the song's title.) */
 .topbar::before {
   content: "";
   position: absolute;
   top: 0;
-  bottom: -24px;
+  bottom: 0;
   left: 50%;
   width: 100vw;
   transform: translateX(-50%);
@@ -230,8 +236,8 @@ html.splashes body::before {
   background: color-mix(in srgb, var(--bg) 75%, transparent);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
 }
 
 /* With splashes, any tint shows as a paler band, so there it's only a blur (the splashes are
@@ -279,6 +285,83 @@ html.splashes .topbar::before {
 }
 
 .song-details:empty { display: none; }
+
+.song-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.song-capo { color: var(--secondary); font-size: 15px; }
+.song-capo:empty { display: none; }
+
+#chords-toggle { display: flex; align-items: center; gap: 4px; }
+#chords-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.details { margin-top: 12px; }
+
+.instruments { display: flex; justify-content: center; gap: 8px; margin-bottom: 10px; }
+
+/* The chosen instrument: filled, plus an outline so it stands out where the fill is close to
+   the unselected one (Pastel, Seashell), as in the app */
+.instruments .pill.checked { box-shadow: 0 0 0 1.5px var(--selected-outline); }
+
+/* Equal columns, whatever a tile holds (minmax(0, …): a long name in a "no diagram" tile would
+   otherwise widen its column, and the diagrams in it with it) */
+.diagrams {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* Diagrams are drawn in black, so their tile is always a light colour */
+.diagram {
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--diagram-tile);
+}
+
+.diagram svg { display: block; width: 100%; height: auto; }
+
+.no-diagram {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: var(--box);
+}
+
+.no-diagram { padding: 2px; text-align: center; }
+/* Sized to the screen, so names like "Fmaj7sus2" fit a quarter of a phone's width */
+.no-diagram .name { font-weight: 700; font-size: clamp(10px, 3.1vw, 16px); overflow-wrap: anywhere; }
+.no-diagram .note { font-size: 11px; opacity: 0.7; white-space: nowrap; }
+
+.strumming-title { font-weight: 700; text-align: center; margin: 14px 0 6px; }
+
+/* Eight beats a row; the boxes shrink below 35px when a narrow phone has no room for them */
+.strumming {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 35px));
+  gap: 8px min(8px, 2vw);
+  justify-content: center;
+}
+
+.beat { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+
+.stroke {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: rgba(128, 128, 128, 0.2);
+  font-size: 20px;
+}
 
 .sheet {
   margin-top: 16px;
@@ -408,4 +491,41 @@ select {
   align-items: center;
   justify-content: center;
   z-index: 2;
+}
+
+/* ---- Print and "Save as PDF" ----
+   Like the app's PDF: title and author centred, the capo (if any), chord diagrams for the
+   instrument shown only if the Chords section is open (six per row), and the lyrics with chords
+   as currently set up (transpose, capo, hide chords). Black on white whatever the theme; the
+   page size (Letter or A4) comes from the browser's settings. */
+
+.print-only { display: none; }
+
+@media print {
+  @page { margin: 16mm 14mm; }
+
+  :root, [data-theme] {
+    color-scheme: light;
+    --bg: #fff; --reading: #fff; --text: #000; --secondary: #444; --diagram-tile: #fff;
+  }
+
+  html.splashes body::before { display: none; }
+
+  /* On screen the page is at least a window tall (for its background). Some browsers keep the
+     window's height when printing, so that would spill onto an extra, empty page. */
+  body { background: #fff; min-height: 0; }
+  main { max-width: none; padding: 0; }
+
+  #list-page, .topbar, .controls, .fab, #chords-toggle, .instruments, #strumming-section, #song-details { display: none !important; }
+  .print-only { display: block; }
+
+  .song-title { margin-top: 0; font-size: 20pt; }
+  .song-details, .song-capo { font-size: 11pt; }
+
+  .diagrams { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2mm; }
+  .diagram, .no-diagram { break-inside: avoid; }
+
+  .sheet { font-size: 12pt; margin-top: 6mm; }
+  .line, .block.boxed { break-inside: avoid; }
+  .block.boxed { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

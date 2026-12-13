@@ -1,4 +1,5 @@
-// Port of the app's core library (src/chordpro.cpp, src/chordsheet.cpp, src/songsearch.cpp).
+// Port of the app's core library (src/chordpro.cpp, src/chordsheet.cpp, src/songsearch.cpp,
+// src/chordshape.cpp, src/guitar.cpp, src/ukulele.cpp).
 // Keep the two in step: a change to the parsing or chord rules there needs the same change here.
 const Core = (() => {
   'use strict';
@@ -425,9 +426,317 @@ const Core = (() => {
     return '';
   }
 
+  // ---- Chord shapes (src/chordshape.cpp, src/guitar.cpp, src/ukulele.cpp) ----
+
+  // Pitch class of a note name ("C", "F#", "Bb") at the start of text, and its length
+  function note(text) {
+    if (!text || text[0] < 'A' || text[0] > 'G') return null;
+    let pitch = [9, 11, 0, 2, 4, 5, 7][text.charCodeAt(0) - 65];
+    let length = 1;
+    if (text.length > 1 && (text[1] === '#' || text[1] === 'b')) {
+      pitch += text[1] === '#' ? 1 : -1;
+      length = 2;
+    }
+    return { pitch: (pitch + 12) % 12, length };
+  }
+
+  function normalisedQuality(quality) {
+    // Text in brackets: kept only when it's an extension, as in C(add9) or C7(b9)
+    let kept = '';
+    for (const match of quality.matchAll(/\(([^)]*)\)/g)) {
+      const inner = match[1].trim();
+      if (/^((add|sus|maj|b|#)?\d+)+$/.test(inner)) kept += inner;
+    }
+    quality = quality.replace(/\(([^)]*)\)/g, '').trim() + kept;
+
+    if (quality.startsWith('min')) quality = 'm' + quality.slice(3);
+    else if (quality.startsWith('Maj') || quality.startsWith('maj')) quality = 'maj' + quality.slice(3);
+    else if (quality.startsWith('M')) quality = 'maj' + quality.slice(1);
+    if (quality === 'maj') quality = '';
+    if (quality.endsWith('sus')) quality += '4';
+    if (quality === 'm7-5' || quality === '\u00f8' || quality === '\u00f87') quality = 'm7b5';
+    if (quality === '\u00b0') quality = 'dim';
+    return quality;
+  }
+
+  // A chord name as pitch classes and a normalised quality: "Bbm7/F" is {10, "m7", 5}; bass is
+  // -1 when there's no slash note. Null for text that doesn't start with a note name.
+  function parseChordName(chord) {
+    const text = chord.trim();
+    const root = note(text);
+    if (!root) return null;
+    const name = { root: root.pitch, quality: '', bass: -1 };
+    let rest = text.slice(root.length);
+    // A slash followed by a note is a bass note; anything else after a slash (G6/4) is quality
+    const slash = rest.lastIndexOf('/');
+    if (slash >= 0) {
+      const after = rest.slice(slash + 1);
+      const bass = note(after);
+      if (bass && bass.length === after.length) {
+        name.bass = bass.pitch;
+        rest = rest.slice(0, slash);
+      }
+    }
+    name.quality = normalisedQuality(rest);
+    if (name.bass === name.root) name.bass = -1;
+    return name;
+  }
+
+  const shapeKey = (root, quality, bass) => root + ':' + quality + ':' + bass;
+
+  // Places a movable template at fret f (0-11). At 0 it's an open chord: the barre is the nut,
+  // so those strings are open and every other finger moves down one.
+  function place(template, fret) {
+    const frets = [];
+    const fingers = [];
+    template.offsets.forEach((offset, i) => {
+      frets.push(offset < 0 ? -1 : offset + fret);
+      const finger = i < template.fingers.length ? template.fingers[i] : 0;
+      fingers.push(fret > 0 || offset <= 0 ? (fret > 0 ? finger : 0) : finger - 1);
+    });
+    return { frets, fingers };
+  }
+
+  // Looks a chord up: the table entry for the exact chord (slash note included), then the chord
+  // before the slash in the table, then the template placed lowest on the neck
+  function makeLibrary(table, templates) {
+    const byKey = new Map();
+    for (const [chord, frets, fingers] of table) {
+      const name = parseChordName(chord);
+      byKey.set(shapeKey(name.root, name.quality, name.bass), { frets, fingers });
+    }
+    const templateList = templates.map(([quality, rootAtZero, offsets, fingers]) => ({ quality, rootAtZero, offsets, fingers }));
+
+    function plainShape(root, quality) {
+      const fixed = byKey.get(shapeKey(root, quality, -1));
+      if (fixed) return fixed;
+      let best = null;
+      let bestFret = 0;
+      for (const template of templateList) {
+        if (template.quality !== quality) continue;
+        const fret = (((root - template.rootAtZero) % 12) + 12) % 12;
+        if (!best || fret < bestFret) {
+          best = template;
+          bestFret = fret;
+        }
+      }
+      return best ? place(best, bestFret) : null;
+    }
+
+    return name => {
+      if (name.bass >= 0) {
+        const fixed = byKey.get(shapeKey(name.root, name.quality, name.bass));
+        if (fixed) return fixed;
+      }
+      return plainShape(name.root, name.quality);
+    };
+  }
+
+  // "x 3 2 0 0 0" (a song's own shapes: x not played, "0/3" either fret, the first is used) as
+  // a shape without fingers
+  function parseFrets(text, strings) {
+    const values = tokensOf(text);
+    if (values.length !== strings) return null;
+    const frets = [];
+    for (const value of values) {
+      if (value.toLowerCase() === 'x') {
+        frets.push(-1);
+        continue;
+      }
+      const first = value.split('/')[0];
+      if (!/^[+-]?\d+$/.test(first)) return null;
+      const fret = parseInt(first, 10);
+      if (fret < 0 || fret > 24) return null;
+      frets.push(fret);
+    }
+    return { frets, fingers: [] };
+  }
+
+  // The part of the neck a diagram shows: from the nut when every fretted note is within the
+  // first four frets, otherwise from the lowest fretted note, tall enough for the highest
+  function diagramWindow(shape) {
+    let lowest = 0;
+    let highest = 0;
+    for (const fret of shape.frets) {
+      if (fret <= 0) continue;
+      lowest = lowest === 0 ? fret : Math.min(lowest, fret);
+      highest = Math.max(highest, fret);
+    }
+    if (highest <= 4) return { baseFret: 1, fretCount: 4 };
+    return { baseFret: lowest, fretCount: Math.max(4, highest - lowest + 1) };
+  }
+
+  const withWindow = shape => (shape ? { frets: shape.frets, fingers: shape.fingers, ...diagramWindow(shape) } : null);
+
+  const x = -1;
+
+  // Guitar, standard EADGBE tuning, strings from low E to high e: [chord, frets, fingers]
+  const guitarLibrary = makeLibrary([
+    ['A', [x, 0, 2, 2, 2, 0], [0, 0, 1, 2, 3, 0]],
+    ['A7', [x, 0, 2, 0, 2, 0], [0, 0, 2, 0, 3, 0]],
+    ['Am', [x, 0, 2, 2, 1, 0], [0, 0, 2, 3, 1, 0]],
+    ['Am7', [x, 0, 2, 0, 1, 0], [0, 0, 2, 0, 1, 0]],
+    ['Asus2', [x, 0, 2, 2, 0, 0], [0, 0, 2, 3, 0, 0]],
+    ['Asus4', [x, 0, 2, 2, 3, 0], [0, 0, 1, 2, 3, 0]],
+    ['B', [x, 2, 4, 4, 4, 2], [0, 1, 3, 3, 3, 1]],
+    ['B7', [x, 2, 1, 2, 0, 2], [0, 2, 1, 3, 0, 4]],
+    ['Bm', [x, 2, 4, 4, 3, 2], [0, 1, 3, 4, 2, 1]],
+    ['C', [x, 3, 2, 0, 1, 0], [0, 3, 2, 0, 1, 0]],
+    ['C/G', [3, 3, 2, 0, 1, 0], [3, 4, 2, 0, 1, 0]],
+    ['C7', [x, 3, 2, 3, 1, 0], [0, 3, 2, 4, 1, 0]],
+    ['Cadd9', [x, 3, 2, 0, 3, 0], [0, 2, 1, 0, 3, 0]],
+    ['Cmaj7', [x, 3, 2, 0, 0, 0], [0, 3, 2, 0, 0, 0]],
+    ['Csus4', [x, 3, 3, 0, 1, 1], [0, 3, 4, 0, 1, 1]],
+    ['D', [x, x, 0, 2, 3, 2], [0, 0, 0, 1, 3, 2]],
+    ['D/F#', [2, x, 0, 2, 3, 2], [1, 0, 0, 2, 4, 3]],
+    ['D/G', [3, x, 0, 2, 3, 2], [2, 0, 0, 1, 4, 3]],
+    ['D7', [x, x, 0, 2, 1, 2], [0, 0, 0, 2, 1, 3]],
+    ['Dadd11/F#', [2, 0, 0, 2, 3, 3], [1, 0, 0, 2, 3, 4]],
+    ['Dm', [x, x, 0, 2, 3, 1], [0, 0, 0, 2, 3, 1]],
+    ['Dm7', [x, x, 0, 2, 1, 1], [0, 0, 0, 2, 1, 1]],
+    ['Dsus2', [x, x, 0, 2, 3, 0], [0, 0, 0, 1, 3, 0]],
+    ['Dsus4', [x, x, 0, 2, 3, 3], [0, 0, 0, 1, 2, 3]],
+    ['E', [0, 2, 2, 1, 0, 0], [0, 2, 3, 1, 0, 0]],
+    ['E7', [0, 2, 0, 1, 0, 0], [0, 2, 0, 1, 0, 0]],
+    ['Em', [0, 2, 2, 0, 0, 0], [0, 2, 3, 0, 0, 0]],
+    ['Em/G', [3, 2, 2, 0, 0, 0], [3, 1, 2, 0, 0, 0]],
+    ['Em7', [0, 2, 2, 0, 3, 3], [0, 1, 2, 0, 3, 4]],
+    ['Esus4', [0, 2, 2, 2, 0, 0], [0, 2, 3, 4, 0, 0]],
+    ['F', [1, 3, 3, 2, 1, 1], [1, 3, 4, 2, 1, 1]],
+    ['Fmaj7', [x, x, 3, 2, 1, 0], [0, 0, 3, 2, 1, 0]],
+    ['G', [3, 2, 0, 0, 0, 3], [2, 1, 0, 0, 0, 3]],
+    ['G6/4', [3, 2, 0, 0, 1, 0], [3, 2, 0, 0, 1, 0]],
+    ['G7', [3, 2, 0, 0, 0, 1], [3, 2, 0, 0, 0, 1]],
+    ['Gsus4', [3, 3, 0, 0, 1, 3], [2, 3, 0, 0, 1, 4]],
+  ], (() => {
+    // Barre shapes: root on the low E string (E) or the A string (A); the lower one wins
+    const E = 4, A = 9;
+    return [
+      ['', E, [0, 2, 2, 1, 0, 0], [1, 3, 4, 2, 1, 1]],
+      ['', A, [x, 0, 2, 2, 2, 0], [0, 1, 3, 3, 3, 1]],
+      ['m', E, [0, 2, 2, 0, 0, 0], [1, 3, 4, 1, 1, 1]],
+      ['m', A, [x, 0, 2, 2, 1, 0], [0, 1, 3, 4, 2, 1]],
+      ['7', E, [0, 2, 0, 1, 0, 0], [1, 3, 1, 2, 1, 1]],
+      ['7', A, [x, 0, 2, 0, 2, 0], [0, 1, 3, 1, 4, 1]],
+      ['m7', E, [0, 2, 0, 0, 0, 0], [1, 3, 1, 1, 1, 1]],
+      ['m7', A, [x, 0, 2, 0, 1, 0], [0, 1, 3, 1, 2, 1]],
+      ['maj7', E, [0, x, 1, 1, 0, x], [1, 0, 3, 4, 2, 0]],
+      ['maj7', A, [x, 0, 2, 1, 2, 0], [0, 1, 3, 2, 4, 1]],
+      ['6', A, [x, 0, 2, 2, 2, 2], [0, 1, 3, 3, 3, 3]],
+      ['sus2', A, [x, 0, 2, 2, 0, 0], [0, 1, 3, 4, 1, 1]],
+      ['sus4', E, [0, 2, 2, 2, 0, 0], [1, 2, 3, 4, 1, 1]],
+      ['sus4', A, [x, 0, 2, 2, 3, 0], [0, 1, 2, 3, 4, 1]],
+      ['7sus4', E, [0, 2, 0, 2, 0, 0], [1, 3, 1, 4, 1, 1]],
+      ['7sus4', A, [x, 0, 2, 0, 3, 0], [0, 1, 3, 1, 4, 1]],
+      ['add9', A, [x, 0, 2, 4, 2, 0], [0, 1, 2, 4, 3, 1]],
+      ['add11', E, [0, 0, 2, 1, 0, 0], [1, 1, 3, 2, 1, 1]],
+      ['dim', A, [x, 0, 1, 2, 1, x], [0, 1, 2, 4, 3, 0]],
+      ['m7b5', A, [x, 0, 1, 0, 1, x], [0, 1, 3, 2, 4, 0]],
+    ];
+  })());
+
+  // Ukulele, standard GCEA tuning, strings G, C, E, A. A ukulele can't put a chosen note in
+  // the bass, so slash chords use the chord before the slash unless the table has them.
+  const ukuleleLibrary = makeLibrary([
+    ['A', [2, 1, 0, 0], [2, 1, 0, 0]],
+    ['A7', [0, 1, 0, 0], [0, 1, 0, 0]],
+    ['Am', [2, 0, 0, 0], [2, 0, 0, 0]],
+    ['Am7', [0, 0, 0, 0], [0, 0, 0, 0]],
+    ['Asus2', [2, 4, 0, 2], [1, 3, 0, 2]],
+    ['B', [4, 3, 2, 2], [3, 2, 1, 1]],
+    ['B7', [2, 3, 2, 2], [1, 2, 1, 1]],
+    ['Bm', [4, 2, 2, 2], [3, 1, 1, 1]],
+    ['C', [0, 0, 0, 3], [0, 0, 0, 3]],
+    ['C/G', [0, 0, 0, 3], [0, 0, 0, 3]],
+    ['C#m', [1, 1, 0, 4], [1, 1, 0, 4]],
+    ['Cmaj7', [0, 0, 0, 2], [0, 0, 0, 2]],
+    ['D', [2, 2, 2, 0], [1, 2, 3, 0]],
+    ['D/F#', [2, 2, 2, 0], [1, 2, 3, 0]],
+    ['D/G', [0, 2, 2, 0], [0, 1, 2, 0]],
+    ['Dadd11/F#', [0, 2, 2, 0], [0, 1, 2, 0]],
+    ['Dm', [2, 2, 1, 0], [2, 3, 1, 0]],
+    ['Dm7', [2, 2, 1, 3], [2, 3, 1, 4]],
+    ['E', [4, 4, 4, 2], [2, 3, 4, 1]],
+    ['Em', [0, 4, 3, 2], [0, 3, 2, 1]],
+    ['Em/G', [0, 4, 3, 2], [0, 3, 2, 1]],
+    ['Em7', [0, 2, 0, 2], [0, 1, 0, 2]],
+    ['F', [2, 0, 1, 0], [2, 0, 1, 0]],
+    ['F#mb6b9', [0, 2, 2, 0], [0, 1, 2, 0]], // without the fifth, as the song's guitar shape
+    ['Fmaj7', [2, 4, 1, 3], [2, 4, 1, 3]],
+    ['Fmaj7sus2', [0, 4, 1, 3], [0, 4, 1, 3]], // Fmaj7 with the G string open
+    ['G', [0, 2, 3, 2], [0, 1, 3, 2]],
+    ['G7', [0, 2, 1, 2], [0, 2, 1, 3]],
+  ], (() => {
+    // Movable shapes, named after the open chord each one moves up from (at f = 0)
+    const C = 0, Cs = 1, D = 2, E = 4, F = 5, G = 7, A = 9, As = 10, B = 11;
+    return [
+      ['', A, [2, 1, 0, 0], [3, 2, 1, 1]],
+      ['', C, [0, 0, 0, 3], [1, 1, 1, 4]],
+      ['', D, [2, 2, 2, 0], [2, 3, 4, 1]],
+      ['', F, [2, 0, 1, 0], [3, 1, 2, 1]],
+      ['', G, [0, 2, 3, 2], [1, 2, 4, 3]],
+      ['m', A, [2, 0, 0, 0], [3, 1, 1, 1]],
+      ['m', C, [0, 3, 3, 3], [1, 3, 3, 3]],
+      ['m', D, [2, 2, 1, 0], [3, 4, 2, 1]],
+      ['m', G, [0, 2, 3, 1], [1, 3, 4, 2]],
+      ['7', A, [0, 1, 0, 0], [1, 2, 1, 1]],
+      ['7', C, [0, 0, 0, 1], [1, 1, 1, 2]],
+      ['7', E, [1, 2, 0, 2], [2, 3, 1, 4]],
+      ['7', G, [0, 2, 1, 2], [1, 3, 2, 4]],
+      ['m7', A, [0, 0, 0, 0], [1, 1, 1, 1]],
+      ['m7', Cs, [1, 1, 0, 2], [2, 3, 1, 4]],
+      ['m7', E, [0, 2, 0, 2], [1, 2, 1, 3]],
+      ['m7', G, [0, 2, 1, 1], [1, 3, 2, 2]],
+      ['maj7', A, [1, 1, 0, 0], [2, 3, 1, 1]],
+      ['maj7', C, [0, 0, 0, 2], [1, 1, 1, 3]],
+      ['maj7', E, [1, 3, 0, 2], [2, 4, 1, 3]],
+      ['maj7', G, [0, 2, 2, 2], [1, 3, 3, 3]],
+      ['6', C, [0, 0, 0, 0], [1, 1, 1, 1]],
+      ['6', G, [0, 2, 0, 2], [1, 2, 1, 3]],
+      ['sus2', C, [0, 2, 3, 3], [1, 2, 3, 4]],
+      ['sus2', D, [2, 2, 0, 0], [2, 3, 1, 1]],
+      ['sus2', G, [0, 2, 3, 0], [1, 2, 3, 1]],
+      ['sus4', A, [2, 2, 0, 0], [2, 3, 1, 1]],
+      ['sus4', C, [0, 0, 1, 3], [1, 1, 2, 4]],
+      ['sus4', D, [0, 2, 3, 0], [1, 2, 3, 1]],
+      ['sus4', G, [0, 2, 3, 3], [1, 2, 3, 4]],
+      ['7sus4', A, [0, 2, 0, 0], [1, 2, 1, 1]],
+      ['7sus4', G, [0, 2, 1, 3], [1, 3, 2, 4]],
+      ['add9', C, [0, 2, 0, 3], [1, 2, 1, 4]],
+      ['add9', F, [0, 0, 1, 0], [1, 1, 2, 1]],
+      ['add11', D, [0, 2, 2, 0], [1, 3, 4, 1]],
+      ['dim', As, [3, 1, 0, 1], [4, 2, 1, 3]],
+      ['m7b5', G, [0, 1, 1, 1], [1, 2, 3, 4]],
+      ['m7b5', B, [4, 2, 1, 0], [4, 3, 2, 1]],
+    ];
+  })());
+
+  // A guitar diagram for a chord: { frets, fingers, baseFret, fretCount }, or null. A song's
+  // own shapes ([chord, "x 3 2 0 0 0"] pairs) come first; pass them only for the song as
+  // written. As in the app, they're looked through by chord name in sorted order, the last
+  // definition of a name winning.
+  function guitarShape(chord, songShapes = []) {
+    const name = parseChordName(chord);
+    if (!name) return null;
+    const byName = new Map(songShapes);
+    for (const songChord of [...byName.keys()].sort()) {
+      const songName = parseChordName(songChord);
+      if (songName && songName.root === name.root && songName.quality === name.quality && songName.bass === name.bass) {
+        const parsed = parseFrets(byName.get(songChord), 6);
+        if (parsed) return withWindow(parsed);
+      }
+    }
+    return withWindow(guitarLibrary(name));
+  }
+
+  function ukuleleShape(chord) {
+    const name = parseChordName(chord);
+    return name ? withWindow(ukuleleLibrary(name)) : null;
+  }
+
   return {
     transposeChord, transposeChordGroup, layout, chordsUsed, gridLine, expandProgressionRows,
-    simplifiedChord, parseChordPro, fold, plainLyrics, matchingLine,
+    simplifiedChord, parseChordPro, fold, plainLyrics, matchingLine, guitarShape, ukuleleShape,
   };
 })();
 

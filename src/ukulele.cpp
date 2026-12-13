@@ -37,7 +37,9 @@ const QHash<QString, Shape> &table()
         {QStringLiteral("Em/G"), {{0, 4, 3, 2}, {0, 3, 2, 1}}},
         {QStringLiteral("Em7"), {{0, 2, 0, 2}, {0, 1, 0, 2}}},
         {QStringLiteral("F"), {{2, 0, 1, 0}, {2, 0, 1, 0}}},
+        {QStringLiteral("F#mb6b9"), {{0, 2, 2, 0}, {0, 1, 2, 0}}}, // without the fifth, as the song's guitar shape
         {QStringLiteral("Fmaj7"), {{2, 4, 1, 3}, {2, 4, 1, 3}}},
+        {QStringLiteral("Fmaj7sus2"), {{0, 4, 1, 3}, {0, 4, 1, 3}}}, // Fmaj7 with the G string open
         {QStringLiteral("G"), {{0, 2, 3, 2}, {0, 1, 3, 2}}},
         {QStringLiteral("G7"), {{0, 2, 1, 2}, {0, 2, 1, 3}}},
     };

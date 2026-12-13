@@ -76,6 +76,10 @@
         Songs
       </button>
       <span class="spacer"></span>
+      <!-- Opens the print dialog, where "Save as PDF" is built in on phones and desktops -->
+      <button id="print" class="icon-button" aria-label="Save as PDF or print">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <button id="smaller" class="icon-button text-size" aria-label="Smaller text">A&minus;</button>
       <button id="larger" class="icon-button text-size" aria-label="Larger text">A+</button>
       <span class="palette">
@@ -87,7 +91,25 @@
     <article class="song">
       <h2 id="song-title" class="song-title"></h2>
       <p id="song-details" class="song-details"></p>
-      <p id="song-capo" class="song-details"></p>
+      <!-- Printed instead of the line above: the app's PDF has the author, not the type -->
+      <p id="song-author" class="song-details print-only"></p>
+      <div class="song-meta">
+        <!-- No capo line at all for songs written without one -->
+        <span id="song-capo" class="song-capo"></span>
+        <button id="chords-toggle" class="pill" aria-expanded="false">Chords <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><polyline points="6 9 12 15 18 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+      <!-- Chord diagrams and strumming, as the app's Chords section (closed on each new song) -->
+      <section id="details" class="details" hidden>
+        <div id="instruments" class="instruments">
+          <button class="pill" data-instrument="guitar">Guitar</button>
+          <button class="pill" data-instrument="ukulele">Ukulele</button>
+        </div>
+        <div id="diagrams" class="diagrams"></div>
+        <div id="strumming-section">
+          <p class="strumming-title">Strumming:</p>
+          <div id="strumming" class="strumming"></div>
+        </div>
+      </section>
       <div id="sheet" class="sheet"></div>
     </article>
 
