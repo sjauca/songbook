@@ -10,8 +10,7 @@ in the "include" column are imported; the rest are ignored.
 Each marked song whose title isn't in songs.cho yet is converted to this app's format,
 checked for markup problems (see check_lyrics), and appended as ChordPro (see chordpro.py).
 Songs already in songs.cho are skipped and listed, since songs.cho is where songs are edited
-after import; to re-import one, remove it from songs.cho first. Songs set aside in
-data/alternate-songs.cho (duplicates and alternate versions) are skipped too.
+after import; to re-import one, remove it from songs.cho first.
 Problems are reported; the run stops without writing if any are unresolved.
 """
 
@@ -24,7 +23,6 @@ from pathlib import Path
 import chordpro
 
 SONGS = Path(__file__).resolve().parent.parent / "resources" / "data" / "songs.cho"
-ALTERNATES = Path(__file__).resolve().parent.parent / "data" / "alternate-songs.cho"
 
 # Corrections to the source data, keyed by the song's ISGP database id. Each is a plain
 # text replacement, applied before checking, for errors that are unambiguous.
@@ -33,13 +31,15 @@ FIXES = {
     "526a04bd-07fc-4ed8-9836-666972fd04de": [("[Em7rays", "[Em7]rays")],
 }
 
-# Songs renamed here, keyed by their ISGP title, so they're still recognised as already imported
+# Songs renamed here, keyed by their ISGP title, so they're still recognised as already imported.
+# Also maps ISGP songs that are another version of a song already here to that song.
 RENAMED = {
     "Youth Prayer": "O Lord! Make this youth radiant",
     "The Fashioner, The Creator": "The Fashioner",
     "In The Love": "In the Love I Bear",
     "Verily, Verily": "He will breathe into your hearts",
     "Spark of Faith": "Spark of Faith (We Pray Earnestly)",
+    "O Son of Man": "Thou dost wish for gold",  # the same song, written out differently
 }
 
 # Origins that mean "not known", which this app represents by leaving origin out
@@ -103,8 +103,6 @@ def main():
         rows = [row for row in csv.DictReader(f) if row["include"].strip()]
     existing = SONGS.read_text(encoding="utf-8")
     titles = {title.casefold() for title in chordpro.titles(existing)}
-    if ALTERNATES.exists():
-        titles |= {title.casefold() for title in chordpro.titles(ALTERNATES.read_text(encoding="utf-8"))}
     def local_title(row):
         return RENAMED.get(row["title"].strip(), row["title"].strip())
 
@@ -115,7 +113,7 @@ def main():
     for p in problems:
         print("problem:", p)
 
-    print(f"{len(rows)} marked: {len(added)} new, {len(skipped)} already in songs.cho or set aside, and skipped {skipped}")
+    print(f"{len(rows)} marked: {len(added)} new, {len(skipped)} already in songs.cho, and skipped {skipped}")
     if problems:
         sys.exit("Not written: fix the problems above (in the source, or in FIXES) and run again.")
     if args.dry_run:

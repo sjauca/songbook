@@ -15,7 +15,6 @@ Cross-platform (iOS + Android) songbook app built with Qt 6.12 (QML + C++). See 
 - `src/chordshape.*` — chord name parsing and shape lookup shared by both instruments: a table of open shapes, then movable templates placed lowest on the neck; the window a diagram shows (from the nut, or a starting fret)
 - `src/guitar.*`, `src/ukulele.*` — each instrument's shape table and templates (frets and fingers). Diagrams are drawn from them by `app/qml/ChordDiagram.qml` and, for PDFs, `app/songsharer.cpp`; a song's own `shapes` come first for guitar at the written key. Tests check every shape and template sounds its chord's notes, and that every chord in the bundled songs, at every transposition, has a diagram
 - `resources/data/songs.cho` — bundled starter library, in ChordPro (23 songs from the ISGP Song Book and 52 of your own)
-- `data/alternate-songs.cho` — duplicates and alternate versions set aside from the library; not bundled
 - `tests/data/placeholder-songs.cho` — the 5 placeholder test songs taken out of the library, kept for testing; not bundled or used by any test
 - `tests/` — unit tests for the core (desktop builds only)
 
@@ -71,7 +70,7 @@ The song list title uses Gelasio, a bundled font. Lora and DM Serif Display are 
 
 ## Importing songs
 
-`tools/import_isgp_csv.py <review.csv>` imports the songs marked in an ISGP Song Book review CSV into `resources/data/songs.cho`: it converts them to this app's ChordPro format (with `tools/chordpro.py`), checks the chord markup (unbalanced brackets, section labels written as chords), applies the known source fixes listed in the script, and appends the songs not already in `songs.cho` or `data/alternate-songs.cho` (matched by title). Songs already there are skipped, since `songs.cho` is where they're edited after import; to re-import one, remove it from `songs.cho` first. `--dry-run` reports without writing.
+`tools/import_isgp_csv.py <review.csv>` imports the songs marked in an ISGP Song Book review CSV into `resources/data/songs.cho`: it converts them to this app's ChordPro format (with `tools/chordpro.py`), checks the chord markup (unbalanced brackets, section labels written as chords), applies the known source fixes listed in the script, and appends the songs not already in `songs.cho` (matched by title; its `RENAMED` table maps ISGP titles to the library's where they differ). Songs already there are skipped, since `songs.cho` is where they're edited after import; to re-import one, remove it from `songs.cho` first. `--dry-run` reports without writing.
 
 `tools/chords_above.py` converts songs written with chords on their own line above the lyrics into inline `[Chord]` markup, placing each chord on the syllable under it. For a Google Doc, give it the doc's HTML and PDF exports (`.../export?format=html` and `?format=pdf`): `tools/chords_above.py --gdoc doc.html doc.pdf`. The HTML gives the lines; the PDF gives where each chord and letter is actually drawn, read with `tools/pdf_chars.swift` (macOS PDFKit, so this needs a Mac). Plain text works too: `--monospace song.txt`, or `song.txt font.ttf` for text laid out in a proportional font. It prints the converted song; titles, authors and adding to `songs.cho` are done by hand. Its output is already valid ChordPro lyrics.
 
