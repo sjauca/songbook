@@ -38,9 +38,16 @@ Its [E]forc[Am]es
 And [G]stands r[C]eady
 To c[G]ome to your [Am]aid
 And [G]stands r[C]eady
-To c[G]ome to your a[Am]i-i-i[G]-i-[C]id (x4)
-To come to your aid[Am][*|][C] (x4)
-To c[G]ome to your a[Am]i-i-i[G]-i-[C]id (x4)
+{start_of_verse label="x4"}
+To c[G]ome to your a[Am]i-i-i[G]-i-[C]id
+{end_of_verse}
+{start_of_verse label="x2"}
+To come to your aid [Am]
+To come to your aid [C]
+{end_of_verse}
+{start_of_verse label="x4"}
+To c[G]ome to your a[Am]i-i-i[G]-i-[C]id
+{end_of_verse}
 
 {new_song}
 
@@ -170,7 +177,8 @@ fle[G]dglings, fledglings
 {end_of_verse}
 and [C]give them spiritual power
 that they may[Am] wing their flight
-through this limitless [F][*|][G]space (x2)
+through this limitless [F]space
+through this limitless [G]space
 
 {start_of_verse label="x2"}
 And may so[C]ar (and may soar)
@@ -287,10 +295,19 @@ Devoted to the[F]e
 O [Am]Thou beloved o[F]f my heart and [C]soul [G]
 [Am]I have no re[F]fuge save Th[C]ee [G]
 [Am]I raise no voice at daw[F]n
-(Thy love encompasseth me)
 Save in Thy com[C]memoration and prai[G]se
-(And Thy grace is perfect)
-[Am][*|][F][*|][C]My hope is in thee[G] (x6)
+{start_of_chorus label="x2"}
+[Am]My hope is in thee
+[F]My hope is in thee
+[C]My hope is in thee[G]
+{end_of_chorus}
+O [Am]Thou beloved o[F]f my heart and [C]soul [G]
+[Am]I have no re[F]fuge save Th[C]ee [G]
+[Am]Thy love encomp[F]asseth me
+[C]And Thy grace is [G]perfect
+{chorus}
+
+
 
 {new_song}
 
@@ -345,7 +362,9 @@ May each [G]one of us [D]become a [Am]radiant candle
 [C]May each [G]one of us [D]become a [Am]brilliant star
 [C]May each [G]one of us [D]become [Am]beautiful in
 [C]color and [G]redolent of [D]fragrance
-In the [Am][*|][G]kingdom of Go[C][*|][D]d (x3)
+In the [Am]kingdom of Go[C]d
+In the [G]kingdom of Go[D]d
+In the [Am]kingdom of Go[C]d
 
 {new_song}
 
@@ -479,13 +498,16 @@ The [Em]light of [G]truth
 The [D]light of [A]truth[Em]       [G] 
 [G]Human flight is to[D] turn [G]to
 The [Em]Abha [A]king[D]dom
-The Abha king[A][*|][Em]dom (x2)   [G] 
+The Abha king[A]dom
+The Abha king[Em]dom [G]
 
 
 {start_of_verse label="x2"}
 It is my [G]ho[A]—[D]ope
 That [G]ye will [A]all take [D]flight
-That your [G]spirits, your hearts, and your [A]minds will s[D][*|][D][G]oar (x3)
+That your [G]spirits, your hearts, and your [A]minds will s[D]oar
+That your [G]spirits, your hearts, and your [A]minds will s[D][G]oar
+That your [G]spirits, your hearts, and your [A]minds will s[D]oar
 {end_of_verse}
 
 {new_song}
@@ -500,7 +522,8 @@ That your [G]spirits, your hearts, and your [A]minds will s[D][*|][D][G]oar (x3)
 
 The [Cadd9]brighter [G]The flame
 [D]Kindled[Em7] within the heart
-[Cadd9][*|][D]Of the [G][*|][Em7]believer (x2)
+[Cadd9]Of the [G]believer
+[D]Of the [Em7]believer
 The [Cadd9]greater [G]Will be
 The [D]force of [Em7]attraction
 [Cadd9]Felt [G]by those ex[D]posed to its warmth
@@ -536,7 +559,8 @@ is [G]known of none.
 [F]Thou didst,
 Through a word of Thy mouth, bri[G]ng
 Cr[F]eation into be[G]ing
-And fa[C][*|][G]shion the universe. (x2)
+And fa[C]shion the universe.
+And fa[G]shion the universe.
 There is [C]none other God except[G] Thee,
 The [C]Fashioner, the Cr[G]eator, 
 the Al[F]mighty, the Most Po[C]werful. (x4)
